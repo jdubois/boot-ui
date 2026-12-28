@@ -30,7 +30,8 @@ import java.util.Set;
  *       Funnel is always refused. No identity changes the trust decision for the socket peer.</li>
  *   <li><strong>Host allow-list (DNS-rebinding defense)</strong> — when a {@code Host} header is
  *       present it must parse as a well-formed {@code host[:port]} authority <em>and</em> resolve to
- *       a built-in loopback name or a configured allow-list entry. A present but malformed value (for
+ *       a built-in loopback name, a configured allow-list entry, or the locally enabled Serve route
+ *       for an allowed user on loopback. A present but malformed value (for
  *       example {@code :}, {@code [::1]junk}, or {@code http://localhost:8080}) is rejected exactly
  *       like a disallowed hostname; only a genuinely missing or blank {@code Host} header is allowed
  *       (browsers always set it).</li>
@@ -117,9 +118,10 @@ public final class LocalhostGuard {
         // rejected rather than falling through to the intentional missing-Host allowance, which only
         // applies when the header is genuinely absent or blank.
         String requestHost = extractRequestHost(request.hostAuthority());
-        if (!request.rawHostAvailable()
-                || (isHostPresent(request.hostAuthority())
-                        && (requestHost == null || !isAllowedHost(requestHost, config)))) {
+        boolean allowedHost = requestHost != null
+                && (isAllowedHost(requestHost, config)
+                        || (access != null && access.allowsServeAuthority(request, identity)));
+        if (!request.rawHostAvailable() || (isHostPresent(request.hostAuthority()) && !allowedHost)) {
             return new Reject(Reason.DISALLOWED_HOST, MESSAGE_DISALLOWED_HOST);
         }
 

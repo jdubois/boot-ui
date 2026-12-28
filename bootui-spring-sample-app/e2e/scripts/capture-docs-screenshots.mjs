@@ -829,54 +829,57 @@ const tailscaleAccess = {
   vetoed: false,
   canToggle: true,
   request: {origin: 'DIRECT', login: null},
-  allowedUserCount: 2,
-  allowedUsers: ['******', '******'],
+  allowedUserCount: 1,
+  allowedUsers: ['******'],
+  allowedUserNames: ['Alex Example'],
+  configuredHostname: null,
+  temporaryUser: true,
+  lastCheck: {
+    checkedAt: Date.UTC(2026, 11, 28, 10, 32, 10),
+    source: 'LocalAPI',
+    connection: 'CONNECTED',
+    login: '******',
+    displayName: 'Alex Example',
+    hostname: 'dev.example.ts.net',
+    hostAllowed: true,
+    temporaryHost: true,
+    magicDns: true,
+    serve: true,
+    httpsPort: 8443,
+    funnel: false,
+    message: null,
+    checkId: null
+  },
   readiness: [
-    {id: 'users', severity: 'OK', message: '2 allowed users configured.', fix: null},
-    {id: 'host', severity: 'OK', message: 'The Host allow-list includes a MagicDNS name.', fix: null},
     {
       id: 'token',
       severity: 'INFO',
-      message: 'No authentication token configured.',
-      fix: 'Keep the backend on loopback.'
+      message: 'Tailscale Serve uses your Tailscale identity, not a BootUI token.',
+      fix: 'Direct remote access is separate. See Setup and cleanup for token instructions.'
     }
   ],
   accessLog: {
-    allowed: 2,
-    denied: 2,
-    byReason: {NO_TAILNET_IDENTITY: 1, TAILNET_USER_NOT_ALLOWED: 1},
+    allowed: 1,
+    denied: 1,
+    byReason: {TAILNET_USER_NOT_ALLOWED: 1},
     recent: [
       {
-        time: Date.UTC(2026, 11, 28, 10, 32, 10),
-        login: '******',
-        method: 'GET',
-        path: '/bootui/api/overview',
-        allowed: true,
-        reason: null
-      },
-      {
-        time: Date.UTC(2026, 11, 28, 10, 31, 55),
-        login: null,
+        time: Date.UTC(2026, 11, 28, 10, 32, 30),
         method: 'GET',
         path: '/bootui/api/panels',
-        allowed: false,
-        reason: 'NO_TAILNET_IDENTITY'
-      },
-      {
-        time: Date.UTC(2026, 11, 28, 10, 30, 22),
         login: '******',
-        method: 'GET',
-        path: '/bootui',
-        allowed: false,
-        reason: 'TAILNET_USER_NOT_ALLOWED'
-      },
-      {
-        time: Date.UTC(2026, 11, 28, 10, 29, 36),
-        login: '******',
-        method: 'GET',
-        path: '/bootui/api/health',
+        displayName: 'Alex Example',
         allowed: true,
         reason: null
+      },
+      {
+        time: Date.UTC(2026, 11, 28, 10, 32, 21),
+        method: 'GET',
+        path: '/bootui/',
+        login: '******',
+        displayName: 'sam',
+        allowed: false,
+        reason: 'TAILNET_USER_NOT_ALLOWED'
       }
     ]
   },
@@ -6814,7 +6817,14 @@ const screenshots = [
       }
     }
   ],
-  ['tailscale-access', 'Tailscale Access', 'bootui-tailscale-access.webp', waitForText('Access log')],
+  [
+    'tailscale-access',
+    'Tailscale Access',
+    'bootui-tailscale-access.webp',
+    async (page) => {
+      await page.getByRole('button', {name: 'Copy URL', exact: true}).waitFor()
+    }
+  ],
   ['devtools', 'Spring DevTools', 'bootui-devtools.webp', waitForText('Development property defaults')],
   ['dev-services', 'Dev Services', 'bootui-dev-services.webp', waitForText('postgres')]
 ]

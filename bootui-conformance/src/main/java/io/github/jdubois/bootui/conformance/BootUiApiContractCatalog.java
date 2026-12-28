@@ -330,6 +330,8 @@ public final class BootUiApiContractCatalog {
                             "request", JsonType.OBJECT,
                             "allowedUserCount", JsonType.INTEGER,
                             "allowedUsers", JsonType.ARRAY,
+                            "allowedUserNames", JsonType.ARRAY,
+                            "temporaryUser", JsonType.BOOLEAN,
                             "readiness", JsonType.ARRAY,
                             "accessLog", JsonType.OBJECT,
                             "port", JsonType.INTEGER,
@@ -1069,6 +1071,8 @@ public final class BootUiApiContractCatalog {
         all(actions, "rest-client-trace.recording", "rest-client-trace", "POST", "/rest-client-trace/recording");
         all(actions, "mcp-server.toggle", "mcp-server", "POST", "/mcp-server/toggle");
         all(actions, "tailscale-access.toggle", "tailscale-access", "POST", "/tailscale-access/toggle");
+        all(actions, "tailscale-access.check", "tailscale-access", "POST", "/tailscale-access/check");
+        all(actions, "tailscale-access.local-user", "tailscale-access", "POST", "/tailscale-access/local-user");
         all(actions, "activity.use-existing-datasource", "activity", "POST", "/activity/use-existing-datasource");
         all(actions, "activity.clear-recording", "activity", "POST", "/activity/journal/clear");
         all(actions, "email.clear", "email", "DELETE", "/email");

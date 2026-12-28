@@ -152,9 +152,10 @@ in place of Spring Boot's default 404 and 500 HTML pages. Restart the applicatio
 | Property | Default | Effect |
 | --- | --- | --- |
 | `bootui.tailscale.enabled` | `OFF` | `OFF` and `AUTO` block detected Tailscale access. `ON` requires an allowed identity for marked proxy requests. Detected Funnel traffic is always blocked. |
-| `bootui.tailscale.allowed-users` | _(empty)_ | Comma-separated exact Tailscale logins, compared without regard to case. An empty list admits nobody through Serve. |
+| `bootui.tailscale.allowed-users` | _(empty)_ | Comma-separated exact Tailscale logins, compared without regard to case. An empty list admits nobody unless you [allow the local account until restart](setup/tailscale.md). A configured list cannot be edited in the panel. |
 
-Set these outside console overrides. Add the full MagicDNS name to `bootui.allowed-hosts` separately.
+Set these outside console overrides. For access at startup, add the full MagicDNS name to `bootui.allowed-hosts`.
+The [local switch](setup/tailscale.md) can instead allow the exact detected Serve address for this run.
 BootUI treats any `Tailscale-*` header or the combination of `X-Forwarded-For` and `X-Forwarded-Host`
 as possible Serve traffic, even from other proxies. With access on, `Forwarded` or either of those
 `X-Forwarded-*` headers alone also requires an identity. See [limitations](KNOWN-LIMITATIONS.md#tailscale).
@@ -165,7 +166,9 @@ The configured static SPA remains available after non-loopback access is explici
 the configured API surface requires authentication for a caller whose raw TCP peer is neither loopback, nor within a configured
 `bootui.trusted-proxies` range, nor a gateway trusted by `bootui.trust-container-gateway`.
 `bootui.allow-non-localhost=true` bypasses only source rejection, never this authentication requirement.
-Paste the startup token into the unlock screen; BootUI exchanges it for an HTTP-only,
+For a generated token, find `BootUI bearer token for non-local API access:` in the application's startup log.
+Paste only the value after the colon into **Unlock BootUI**. If you configured `bootui.authentication.token`,
+use that value instead; BootUI never prints it. BootUI exchanges the token for an HTTP-only,
 `SameSite=Strict` session cookie scoped to the browser-visible API path (including the host application's context/root
 path), which also authenticates SSE streams and
 downloads. CLI, MCP, and OTLP clients should send the token using the standard HTTP bearer authorization scheme.

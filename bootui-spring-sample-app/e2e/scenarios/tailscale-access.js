@@ -9,20 +9,23 @@ export function registerTailscaleAccessTests(test, expect, {uiPath = '/bootui', 
     await page.goto(path)
     await expect(page.getByRole('heading', {name: 'Tailscale Access', exact: true})).toBeVisible()
     await expect(access(page)).toBeDisabled()
+    await expect(page.getByRole('button', {name: 'Check Tailscale configuration'})).toHaveCount(0)
     await expect(access(page)).toHaveAccessibleDescription(/Change this from the machine/)
     await expect(page.getByText('Through a proxy', {exact: true})).toBeVisible()
     await expect(page.getByRole('heading', {name: 'Access log'})).toBeVisible()
+    await expect(page.getByRole('heading', {name: 'Readiness checks'})).toHaveCount(0)
     await expect(page.getByRole('button', {name: 'Refresh log'})).toBeEnabled()
     await expect(page.getByRole('tablist', {name: 'Tailscale setup'})).toHaveCount(0)
     await page.locator('#tailscale-setup summary').press('Enter')
     const setup = page.getByRole('tabpanel')
     await expect(setup).toHaveCount(1)
-    await expect(setup).toContainText(`:8443${uiPath}/`)
-    await expect(setup).toContainText(`:8443${apiPath}/panels`)
+    await expect(setup).toContainText('Tailscale Serve uses your Tailscale identity, not a BootUI token.')
+    await expect(setup).not.toContainText('https://')
     await expect(setup).toContainText(`http://127.0.0.1:${new URL(page.url()).port}`)
-    const serve = page.getByRole('tab', {name: 'Serve (recommended)'})
+    const serve = page.getByRole('tab', {name: 'Tailscale Serve (recommended)'})
     await serve.press('ArrowRight')
-    await expect(page.getByRole('tab', {name: 'Direct bind + token', selected: true})).toBeFocused()
+    await expect(page.getByRole('tab', {name: 'Direct access with a token', selected: true})).toBeFocused()
+    await expect(setup).toContainText('BootUI bearer token for non-local API access:')
     await expect(setup).toContainText('BOOTUI_AUTHENTICATION_TOKEN')
     await expect(setup).toContainText(`${apiPath}/panels`)
     await page.keyboard.press('End')
@@ -33,7 +36,74 @@ export function registerTailscaleAccessTests(test, expect, {uiPath = '/bootui', 
   test.describe('Tailscale Access on direct loopback', () => {
     test.use({extraHTTPHeaders: {}})
 
+    test('checks the local account explicitly without enabling access', async ({page}) => {
+      let checks = 0
+      await page.route(`**${endpoint}/check`, async (route) => {
+        checks++
+        expect(route.request().method()).toBe('POST')
+        await route.fulfill({
+          json: {
+            checkedAt: Date.now(),
+            source: 'CLI',
+            connection: 'CONNECTED',
+            login: '******',
+            displayName: 'Alex Example',
+            hostname: 'dev.example.ts.net',
+            httpsPort: 9443,
+            hostAllowed: true,
+            temporaryHost: false,
+            magicDns: true,
+            serve: true,
+            funnel: false,
+            checkId: 'sample',
+            message: null
+          }
+        })
+      })
+      await page.goto(path)
+      const panel = page.getByRole('region', {name: 'Tailscale access is OFF'})
+      const check = panel.getByRole('button', {name: 'Check Tailscale configuration'})
+      await expect(check).toBeVisible()
+      await expect(page.getByRole('button', {name: 'Copy URL', exact: true})).toHaveCount(0)
+      await expect(page.getByText(/Serve can use a different port/)).toBeVisible()
+      expect(checks).toBe(0)
+      await check.press('Enter')
+      const users = panel.getByRole('region', {name: 'Allowed users: 0'})
+      await expect(users).toContainText('Local account: Alex Example')
+      await expect(page.getByText(`https://dev.example.ts.net:9443${uiPath}/`, {exact: true})).toBeVisible()
+      await expect(page.getByRole('button', {name: 'Copy URL', exact: true})).toHaveCount(1)
+      await expect(panel.getByRole('region', {name: 'This host'})).toContainText('dev.example.ts.net')
+      await page.keyboard.press('Tab')
+      await expect(users.getByRole('button', {name: 'Allow this user until restart'})).toBeFocused()
+      await page.locator('#tailscale-setup summary').press('Enter')
+      await expect(page.getByRole('tabpanel')).toContainText(`https://dev.example.ts.net:9443${apiPath}/panels`)
+      await expect(access(page)).not.toBeChecked()
+      expect(checks).toBe(1)
+    })
+
     test('changes access from the keyboard and restores the sample policy', async ({page, request}) => {
+      let checks = 0
+      await page.route(`**${endpoint}/check`, async (route) => {
+        checks++
+        await route.fulfill({
+          json: {
+            checkedAt: Date.now(),
+            source: 'CLI',
+            connection: 'CONNECTED',
+            login: '******',
+            displayName: 'Alex Example',
+            hostname: 'dev.example.ts.net',
+            httpsPort: null,
+            hostAllowed: true,
+            temporaryHost: false,
+            magicDns: true,
+            serve: false,
+            funnel: false,
+            checkId: 'sample',
+            message: null
+          }
+        })
+      })
       const read = async () => (await request.get(endpoint)).json()
       const before = await read()
       expect(before).toMatchObject({enabled: false, canToggle: true, request: {origin: 'DIRECT'}})
@@ -58,12 +128,17 @@ export function registerTailscaleAccessTests(test, expect, {uiPath = '/bootui', 
         expect(write.request().postDataJSON()).toEqual({enabled: true})
         expect(write.status()).toBe(200)
         await expect(control).toBeChecked()
+        const panel = page.getByRole('region', {name: 'Tailscale access is ON'})
+        await expect(panel.getByRole('button', {name: 'Copy command'})).toBeVisible()
+        await expect(panel).toContainText(`tailscale serve --https=8443 http://127.0.0.1:${before.port}`)
+        expect(checks).toBe(1)
         await expect(control).toBeFocused()
         await expect(live).toContainText('Tailscale access is ON')
         await expect(control).toHaveAccessibleDescription(/Only listed users with a valid identity/)
         expect((await read()).enabled).toBe(true)
         await control.press('Space')
         await expect(control).not.toBeChecked()
+        expect(checks).toBe(1)
         await expect(live).toContainText('Tailscale access is OFF')
         expect((await read()).enabled).toBe(false)
       } finally {

@@ -9,13 +9,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Tailscale Access.** Enable access locally and review allowed and denied requests in the access log
+- **Tailscale Access.** See setup warnings inline and identify users in the local log of allowed and denied requests
   ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
+- **Tailscale setup.** Turning on access checks the host and offers a copyable Serve command or matching URL
+  ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
+- **Automatic Serve address.** Allow the detected hostname and port for listed users without editing properties or
+  restarting ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 - **Managed Tailscale launch.** `bootui run --tailscale` requests foreground Serve with access locked on
   ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 
 ### Changed
 
+- **Remote sign-in.** The unlock screen explains where to find a generated BootUI token and when to use a configured one.
 - **Proxy detection.** BootUI rejects requests with both `X-Forwarded-For` and `X-Forwarded-Host` but no
   Tailscale identity, including from [trusted proxies](docs/setup/environments.md#custom-proxies-bridges-or-lan-setups).
 - **BootUI homepage.** The quickstart and reference sections align with the rest of the page. Copy a launch prompt

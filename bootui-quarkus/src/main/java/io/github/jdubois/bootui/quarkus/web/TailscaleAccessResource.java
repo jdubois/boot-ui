@@ -8,6 +8,8 @@ import io.github.jdubois.bootui.quarkus.QuarkusBootUiPaths;
 import io.github.jdubois.bootui.quarkus.QuarkusExposurePolicy;
 import io.github.jdubois.bootui.quarkus.QuarkusPanelAccessConfig;
 import io.github.jdubois.bootui.quarkus.QuarkusServerPortSupplier;
+import io.vertx.core.json.DecodeException;
+import io.vertx.core.json.Json;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -18,8 +20,12 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import org.eclipse.microprofile.config.Config;
 
 @Path("/bootui/api/tailscale-access")
@@ -80,4 +86,54 @@ public class TailscaleAccessResource {
     }
 
     public record Toggle(Boolean enabled) {}
+
+    @POST
+    @Path("/check")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public CompletionStage<Response> check(@Context RoutingContext context) {
+        TailscaleAccessState.Request request = context.get(TailscaleAccessState.REQUEST);
+        var state = filter.tailscale();
+        if (!state.canManage(request)) {
+            return CompletableFuture.completedFuture(Response.status(403)
+                    .entity(Map.of("error", state.refusalMessage(request)))
+                    .build());
+        }
+        var hosts =
+                config.getOptionalValues("bootui.allowed-hosts", String.class).orElse(List.of());
+        return state.check(request, hosts, port.localServerPort(), exposure, TailscaleAccessResource::decode)
+                .thenApply(result ->
+                        Response.ok(result).header("Cache-Control", "no-store").build());
+    }
+
+    @POST
+    @Path("/local-user")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public CompletionStage<Response> localUser(@Context RoutingContext context, LocalUser body) {
+        TailscaleAccessState.Request request = context.get(TailscaleAccessState.REQUEST);
+        var state = filter.tailscale();
+        if (!state.canManage(request))
+            return CompletableFuture.completedFuture(Response.status(403)
+                    .entity(Map.of("error", state.refusalMessage(request)))
+                    .build());
+        if (body == null)
+            return CompletableFuture.completedFuture(Response.status(400)
+                    .entity(Map.of("error", "A local user request is required."))
+                    .build());
+        return state.changeLocalUser(request, body.action(), body.checkId(), TailscaleAccessResource::decode)
+                .thenApply(changed -> changed
+                        ? Response.ok(status(context)).build()
+                        : Response.status(409)
+                                .entity(Map.of("error", TailscaleAccessState.CHECK_AGAIN))
+                                .build());
+    }
+
+    private static Map<?, ?> decode(byte[] bytes) throws IOException {
+        try {
+            return Json.decodeValue(new String(bytes, StandardCharsets.UTF_8), Map.class);
+        } catch (DecodeException invalid) {
+            throw new IOException("Invalid Tailscale response", invalid);
+        }
+    }
+
+    public record LocalUser(String action, String checkId) {}
 }

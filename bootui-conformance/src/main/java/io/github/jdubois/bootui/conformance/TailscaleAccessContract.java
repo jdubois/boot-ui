@@ -13,6 +13,7 @@ public final class TailscaleAccessContract {
     public static void verifyDisabled(String url) {
         var probe = new BootUiHttpProbe(url);
         assertThat(probe.get(ROOT).status()).isEqualTo(403);
+        verifyLocalActionsRefused(probe, writeHeaders(probe));
         assertThat(probe.get("/bootui/api/panels").status()).isEqualTo(200);
         var marked = probe.get("/bootui/api/panels", Map.of("X-Forwarded-For", "192.0.2.1"));
         assertThat(marked.status()).isEqualTo(403);
@@ -31,6 +32,7 @@ public final class TailscaleAccessContract {
         var denied = probe.request("POST", ROOT + "/toggle", writeHeaders(probe), "{\"enabled\":true}");
         assertThat(denied.status()).isEqualTo(403);
         assertThat(denied.json().path("panel").asText()).isEqualTo("tailscale-access");
+        verifyLocalActionsRefused(probe, writeHeaders(probe));
         assertThat(probe.get(ROOT)
                         .json()
                         .at("/accessLog/byReason/TOGGLE_REFUSED")
@@ -47,6 +49,14 @@ public final class TailscaleAccessContract {
         return headers;
     }
 
+    private static void verifyLocalActionsRefused(BootUiHttpProbe probe, Map<String, String> headers) {
+        assertThat(probe.request("POST", ROOT + "/check", headers, "{}").status())
+                .isEqualTo(403);
+        assertThat(probe.request("POST", ROOT + "/local-user", headers, "{\"action\":\"allow\"}")
+                        .status())
+                .isEqualTo(403);
+    }
+
     static void verify(BootUiHttpProbe probe, Map<String, String> admitted) {
         var direct = probe.get(ROOT);
         assertThat(direct.status()).isEqualTo(200);
@@ -57,11 +67,20 @@ public final class TailscaleAccessContract {
         assertThat(log.path("allowed").asLong()).isEqualTo(2);
         assertThat(log.path("denied").asLong()).isEqualTo(7);
         assertThat(log.path("recent").toString()).doesNotContain("@example.org");
+        assertThat(log.path("recent"))
+                .anyMatch(event -> "developer".equals(event.path("displayName").asText()));
+        assertThat(log.path("recent"))
+                .anyMatch(event -> "other".equals(event.path("displayName").asText()));
         var proxied = probe.get(ROOT, admitted);
         assertThat(proxied.status()).isEqualTo(200);
         assertThat(proxied.json().path("allowedUserCount").asInt()).isEqualTo(1);
         assertThat(proxied.json().path("allowedUsers").size()).isZero();
+        assertThat(proxied.json().path("allowedUserNames").size()).isZero();
+        assertThat(proxied.json().path("lastCheck").isNull()).isTrue();
+        assertThat(proxied.json().path("configuredHostname").isNull()).isTrue();
         assertThat(proxied.body()).doesNotContain("@example.org");
+        assertThat(proxied.json().at("/accessLog/recent"))
+                .allMatch(event -> event.path("displayName").isNull());
 
         var headers = writeHeaders(probe);
         var proxy = new LinkedHashMap<>(headers);
@@ -99,5 +118,9 @@ public final class TailscaleAccessContract {
                     .isEqualTo(200);
         }
         assertThat(probe.get(ROOT, marker).status()).isEqualTo(403);
+        verifyLocalActionsRefused(probe, proxy);
+        assertThat(probe.request("POST", ROOT + "/local-user", headers, "{\"action\":\"allow\",\"checkId\":\"stale\"}")
+                        .status())
+                .isEqualTo(409);
     }
 }

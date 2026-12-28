@@ -95,6 +95,24 @@ export function isDatasourceSwitchAcknowledgement(value) {
   )
 }
 
+export function isTailscaleCheck(value) {
+  return (
+    isRecord(value) &&
+    ['CONNECTED', 'DISCONNECTED', 'UNKNOWN'].includes(value.connection) &&
+    Number.isSafeInteger(value.checkedAt) &&
+    typeof value.temporaryHost === 'boolean' &&
+    (value.httpsPort === null ||
+      (Number.isInteger(value.httpsPort) && value.httpsPort > 0 && value.httpsPort <= 65535)) &&
+    [null, 'LocalAPI', 'CLI'].includes(value.source) &&
+    ['login', 'displayName', 'hostname', 'message', 'checkId'].every((key) => isNullableString(value[key])) &&
+    ['hostAllowed', 'magicDns', 'serve', 'funnel'].every(
+      (key) => value[key] === null || typeof value[key] === 'boolean'
+    ) &&
+    (value.checkId === null ||
+      (value.connection === 'CONNECTED' && isNonemptyString(value.login) && isNonemptyString(value.checkId)))
+  )
+}
+
 export function isTailscaleAccessStatus(value) {
   return (
     isRecord(value) &&
@@ -107,8 +125,13 @@ export function isTailscaleAccessStatus(value) {
     isNullableString(value.request.login) &&
     Number.isSafeInteger(value.allowedUserCount) &&
     value.allowedUserCount >= 0 &&
+    typeof value.temporaryUser === 'boolean' &&
     Array.isArray(value.allowedUsers) &&
     value.allowedUsers.every(isNonemptyString) &&
+    Array.isArray(value.allowedUserNames) &&
+    value.allowedUserNames.every(isNonemptyString) &&
+    isNullableString(value.configuredHostname) &&
+    (value.lastCheck === null || isTailscaleCheck(value.lastCheck)) &&
     Array.isArray(value.readiness) &&
     value.readiness.every(
       (check) =>
@@ -130,6 +153,7 @@ export function isTailscaleAccessStatus(value) {
         isRecord(event) &&
         Number.isSafeInteger(event.time) &&
         isNullableString(event.login) &&
+        isNullableString(event.displayName) &&
         typeof event.allowed === 'boolean' &&
         (event.allowed ? event.reason === null : isNonemptyString(event.reason)) &&
         isNonemptyString(event.method) &&

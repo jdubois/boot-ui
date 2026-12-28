@@ -704,7 +704,9 @@ function onGlobalKeydown(e) {
         <div>
           <h1 id="authentication-title">Unlock BootUI</h1>
           <p>
-            This API requires authentication outside localhost. Copy the bearer token from the application startup log.
+            In the application startup log, find <code>BootUI bearer token for non-local API access:</code> and paste
+            only the value after the colon. If you configured a token, use that value instead. BootUI never prints
+            configured tokens.
           </p>
         </div>
         <form @submit.prevent="authenticate">

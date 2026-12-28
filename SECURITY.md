@@ -62,8 +62,8 @@ bypasses only the first:
    `bootui.trusted-proxies`, or an auto-detected container gateway trusted by
    `bootui.trust-container-gateway`. Forwarded client-address headers are not
    consulted.
-2. A present `Host` header must use a built-in loopback name or a hostname in
-   `bootui.allowed-hosts`.
+2. A present `Host` header must use a built-in loopback name, a hostname in
+   `bootui.allowed-hosts`, or the temporary Serve address described below.
 3. On writes, a present `Sec-Fetch-Site` must be `same-origin` or `none`; `same-site`, `cross-site`
    and invalid values are refused. A present `Origin` must be a serialized HTTP(S) origin with the
    same host (no path, credentials, query or fragment). Unless browser metadata says `same-origin`,
@@ -94,6 +94,9 @@ the proxy's clients without checking the API token. Enforce access at the proxy 
 **Unreleased**: unlike the latest release, BootUI refuses detected Tailscale requests by default.
 `ON` requires a listed identity. Detected Funnel traffic is always refused. An allowed login never substitutes
 for socket trust, authentication, Host or write checks. Serve must be the only proxy and replace client input.
+When switched on locally, BootUI can accept the exact MagicDNS hostname and port from a local check of
+the application's HTTPS Serve route, only for allowed identities over loopback. This does not change the
+configured Host list. A recheck replaces the temporary address; switching off or restarting clears it.
 Forwarding without headers can look local. The switch does not control an independently bound listener.
 See [detection rules](docs/PROPERTIES.md#tailscale-identity),
 [Tailscale Serve](docs/setup/tailscale.md) and [direct tailnet access](docs/setup/environments.md#direct-access-over-a-tailnet).
