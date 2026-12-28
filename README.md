@@ -34,7 +34,7 @@ It requests Java instrumentation (`--no-agent` to skip) and local MCP (`--no-mcp
 To try the sample with Docker or Podman:
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 \
+docker run --rm --name bootui -p 127.0.0.1:8080:8080 \
   -e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO jdubois/bootui-sample-app
 ```
 

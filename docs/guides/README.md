@@ -57,7 +57,7 @@ Most examples use the Spring MVC sample with synthetic data in H2. For a quick l
 or Podman. For code execution, background work or side effects, [start it with the Java agent](#run-with-the-java-agent) instead.
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 \
+docker run --rm --name bootui -p 127.0.0.1:8080:8080 \
   -e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO jdubois/bootui-sample-app
 ```
 

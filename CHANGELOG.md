@@ -7,6 +7,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Docker sample quickstart.** The sample container is named `bootui` so it's easy to find in Portainer.
+
 ### Fixed
 
 - **Pentesting coverage.** Reports and docs distinguish passive hygiene checks from active Glass-Box probing
