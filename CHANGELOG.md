@@ -44,8 +44,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and Live Activity ([#1900](https://github.com/jdubois/boot-ui/pull/1900)).
 - **GitLab CI** runs BootUI assessments with one remote include and shows advisor results in merge requests
   ([#1889](https://github.com/jdubois/boot-ui/issues/1889)).
-- **Runtime Insights** reports `WARN` and `ERROR` log events that contained the value of a sensitive property
-  ([#1974](https://github.com/jdubois/boot-ui/issues/1974)).
+- **Secrets in the log** appear in Runtime Insights when a `WARN` or `ERROR` event contained the value of a sensitive
+  property ([#1974](https://github.com/jdubois/boot-ui/issues/1974)).
 
 ### Changed
 
