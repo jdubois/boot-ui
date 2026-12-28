@@ -3,14 +3,12 @@ package io.github.jdubois.bootui.standalone;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 import io.github.jdubois.bootui.client.JsonValue;
-import io.github.jdubois.bootui.core.dto.PanelDto;
 import io.github.jdubois.bootui.core.dto.ThreadObservationReport;
 import io.github.jdubois.bootui.engine.correlation.RunIdentity;
 import io.github.jdubois.bootui.engine.threads.ThreadAnalysisException;
 import io.github.jdubois.bootui.engine.threads.ThreadAnalysisService;
 import io.github.jdubois.bootui.engine.threads.ThreadCaptureSettings;
 import io.github.jdubois.bootui.engine.threads.ThreadDumpService;
-import io.github.jdubois.bootui.spi.McpPanelPolicy;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -37,11 +35,7 @@ final class StandaloneThreads implements AutoCloseable {
                 source.integer("bootui.threads.observation-samples", defaults.observationSamples()),
                 source.longValue("bootui.threads.observation-interval-millis", defaults.observationIntervalMillis()));
         dumps = new ThreadDumpService(config, settings);
-        var panel = config.manifest().panels().stream()
-                .filter(p -> p.id().equals("threads"))
-                .findFirst()
-                .orElseThrow();
-        analysis = new ThreadAnalysisService(dumps, settings, run, config, new ThreadPolicy(panel), lowFootprint);
+        analysis = new ThreadAnalysisService(dumps, settings, run, config, config, lowFootprint);
     }
 
     ThreadDumpService dumps() {
@@ -151,40 +145,13 @@ final class StandaloneThreads implements AutoCloseable {
     private static <T extends Number> T integer(JsonValue input, String key, Function<String, T> parse) {
         JsonValue value = input.get(key);
         if (value.isMissing() || value.isNull()) return null;
-        if (!value.isNumber()) throw new IllegalArgumentException(key + " must be an integer.");
-        // JsonValue's numeric accessors narrow and truncate. Parse the original token instead.
-        try {
-            return parse.apply(value.asDisplayText());
-        } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException(key + " must be an integer.", ex);
-        }
+        T number = StandaloneJson.integer(value, parse);
+        if (number == null) throw new IllegalArgumentException(key + " must be an integer.");
+        return number;
     }
 
     @Override
     public void close() {
         analysis.close();
-    }
-
-    // Observation workers recheck policy outside HTTP dispatch, using the listener's startup settings.
-    private record ThreadPolicy(PanelDto panel) implements McpPanelPolicy {
-        @Override
-        public boolean isEnabled(String panelId) {
-            return panel.enabled();
-        }
-
-        @Override
-        public String disabledReason(String panelId) {
-            return "Panel is disabled via bootui.panels.threads.enabled=false";
-        }
-
-        @Override
-        public boolean isReadOnly(String panelId) {
-            return panel.readOnly();
-        }
-
-        @Override
-        public String readOnlyReason(String panelId) {
-            return panel.readOnlyReason();
-        }
     }
 }

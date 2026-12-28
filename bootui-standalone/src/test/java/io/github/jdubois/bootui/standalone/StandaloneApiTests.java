@@ -71,8 +71,10 @@ class StandaloneApiTests {
             assertThat(dto.run().instanceId()).isNotBlank();
             assertThat(overview.body().getBytes(java.nio.charset.StandardCharsets.UTF_8))
                     .isEqualTo(JACKSON.writeValueAsBytes(dto));
-            assertThat(probe.get("/api/cli").status()).isEqualTo(404);
-            assertThat(probe.get("/api/mcp").status()).isEqualTo(404);
+            assertThat(probe.get("/api/cli").json().get("enabled").asBoolean()).isTrue();
+            assertThat(probe.get("/api/mcp-server").json().get("enabled").asBoolean())
+                    .isFalse();
+            assertThat(probe.get("/api/mcp").status()).isEqualTo(405);
         }
     }
 

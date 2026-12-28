@@ -9,8 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Plain Java console preview.** Inspect JVM memory, threads, configuration and dependencies, and run architecture
-  checks without a web framework in a local source build ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
+- **Plain Java preview.** Inspect a local JVM without a web framework using the console, CLI or opt-in MCP server
+  built from source ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
 - **Gradle Build advisor.** Check local Groovy and Kotlin builds without running Gradle, in BootUI or with
   `bootui gradle doctor` ([#1968](https://github.com/jdubois/boot-ui/issues/1968)).
 - **Build setup on Home.** When no build panel is available, **Improve its build** shows

@@ -339,8 +339,7 @@ class BootUiCliTests {
 
     @Test
     void aToolMissingBecauseItsPanelIsUnavailableSaysWhyRatherThanGuessing() {
-        // get_kafka_activity is advertised on every stack, so the version guess would fire — and be wrong.
-        // The application already knows the real reason, so it is asked instead of guessed at.
+        // Prefer the application's reason to a generic list of supported stacks.
         status = 404;
         responseBody = "{\"error\":\"Unknown tool\"}";
         catalogOverride = catalog(true);
@@ -353,7 +352,7 @@ class BootUiCliTests {
         assertThat(result.err)
                 .contains("get_kafka_activity")
                 .contains("No KafkaTemplate bean is available")
-                .doesNotContain("older BootUI version");
+                .doesNotContain("older BootUI version", "Only quarkus");
     }
 
     @Test
@@ -364,10 +363,25 @@ class BootUiCliTests {
         responseBody = "{\"error\":\"Unknown tool\"}";
         catalogOverride = catalog(true);
 
+        Result result = run("overview");
+
+        assertThat(result.exitCode).isEqualTo(ExitCodes.ERROR);
+        assertThat(result.err).contains("get_overview").contains("older BootUI version");
+    }
+
+    @Test
+    void aFrameworkOnlyToolIsNotMistakenForAnOlderVersionOnStandalone() {
+        status = 404;
+        responseBody = "{\"error\":\"Unknown tool\"}";
+        catalogOverride = catalog(true);
+        panelsOverride = "{\"platform\":\"standalone\",\"panels\":[]}";
+
         Result result = run("kafka");
 
         assertThat(result.exitCode).isEqualTo(ExitCodes.ERROR);
-        assertThat(result.err).contains("get_kafka_activity").contains("older BootUI version");
+        assertThat(result.err)
+                .contains("get_kafka_activity", "Only quarkus, spring mvc, spring webflux")
+                .doesNotContain("older BootUI version");
     }
 
     @Test

@@ -1,6 +1,9 @@
 package io.github.jdubois.bootui.standalone;
 
+import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
+import io.github.jdubois.bootui.core.dto.ArchitectureReport;
 import io.github.jdubois.bootui.core.dto.DismissedRulesDto;
+import io.github.jdubois.bootui.core.dto.MemoryReport;
 import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.architecture.ArchitecturePlatform;
@@ -35,19 +38,32 @@ final class StandaloneAdvisors {
         }
     }
 
+    MemoryReport memory(boolean scan, Boolean histogram) {
+        return memory.applyDismissals(scan ? memory.scan(histogram) : memory.lastReport(), dismissed.load());
+    }
+
+    ArchitectureReport architecture(boolean scan) {
+        return architecture.applyDismissals(scan ? architecture.scan() : architecture.lastReport(), dismissed.load());
+    }
+
+    AdvisorRuleViolationsDto violations(String advisor, String id, String scanId, Integer offset, Integer limit) {
+        return switch (advisor) {
+            case "memory" -> memory.ruleViolations(id, scanId, offset, limit);
+            case "architecture" -> architecture.ruleViolations(id, scanId, offset, limit);
+            default -> throw new IllegalArgumentException("Unknown advisor");
+        };
+    }
+
     Object handle(StandaloneRequest request) {
         boolean get = request.method().equals("GET");
         boolean scan = request.method().equals("POST");
         String path = request.path();
         if ((get && path.equals("/memory")) || (scan && path.equals("/memory/scan"))) {
-            var report =
-                    get ? memory.lastReport() : memory.scan(MemoryScanner.parseIncludeHistogram(request.parameters()));
-            return memory.applyDismissals(report, dismissed.load());
+            return memory(scan, get ? null : MemoryScanner.parseIncludeHistogram(request.parameters()));
         }
         if (architecture != null
                 && ((get && path.equals("/architecture")) || (scan && path.equals("/architecture/scan")))) {
-            return architecture.applyDismissals(
-                    get ? architecture.lastReport() : architecture.scan(), dismissed.load());
+            return architecture(scan);
         }
         var details = DETAILS.matcher(path);
         if (get && details.matches()) {
@@ -55,8 +71,7 @@ final class StandaloneAdvisors {
             String scanId = request.param("scanId");
             Integer offset = AdvisorViolationException.parseInteger(request.param("offset"), "offset");
             Integer limit = AdvisorViolationException.parseInteger(request.param("limit"), "limit");
-            if (details.group(1).equals("memory")) return memory.ruleViolations(id, scanId, offset, limit);
-            if (architecture != null) return architecture.ruleViolations(id, scanId, offset, limit);
+            return violations(details.group(1), id, scanId, offset, limit);
         }
         if (path.startsWith("/dismissed-rules/") && (scan || request.method().equals("DELETE"))) {
             String id = path.substring("/dismissed-rules/".length());

@@ -10,9 +10,9 @@ import io.github.jdubois.bootui.client.JsonParseException;
 import io.github.jdubois.bootui.core.BootUiInfo;
 import io.github.jdubois.bootui.core.dto.ActivationStatus;
 import io.github.jdubois.bootui.core.dto.OverviewDto;
-import io.github.jdubois.bootui.core.dto.PanelDto;
 import io.github.jdubois.bootui.engine.action.ActionBusyException;
 import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
+import io.github.jdubois.bootui.engine.cli.CliToolResponse;
 import io.github.jdubois.bootui.engine.correlation.RunIdentity;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.safety.BootUiSecurityHeaders;
@@ -30,9 +30,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 final class StandaloneHandler implements HttpHandler, AutoCloseable {
     private static final LocalhostGuard GUARD = new LocalhostGuard();
@@ -58,9 +56,10 @@ final class StandaloneHandler implements HttpHandler, AutoCloseable {
             "image/x-icon");
     private final StandaloneSettings settings;
     private final byte[] shell;
-    private final Map<String, PanelDto> panels;
+    private final RunIdentity run;
     private final Map<String, byte[]> reads;
     private final StandaloneDiagnostics diagnostics;
+    private final StandaloneTools tools;
 
     StandaloneHandler(StandaloneSettings settings) throws IOException {
         this.settings = settings;
@@ -70,10 +69,10 @@ final class StandaloneHandler implements HttpHandler, AutoCloseable {
             shell = BootUiShell.injectRuntimePaths(new String(in.readAllBytes(), UTF_8), base, settings.apiPath(), base)
                     .getBytes(UTF_8);
         }
-        RunIdentity run = RunIdentity.start();
+        run = RunIdentity.start();
         var overview = new OverviewDto(
                 BootUiInfo.VERSION,
-                "Java application",
+                settings.applicationName(),
                 "Plain Java",
                 null,
                 Runtime.version().toString(),
@@ -88,16 +87,33 @@ final class StandaloneHandler implements HttpHandler, AutoCloseable {
                 new ActivationStatus(true, true, "Explicit standalone opt-in", List.of()),
                 null,
                 run.toDto());
-        panels = settings.manifest().panels().stream()
-                .collect(Collectors.toUnmodifiableMap(PanelDto::id, Function.identity()));
         reads = Map.of(
                 "/panels", StandaloneJson.encode(settings.manifest()), "/overview", StandaloneJson.encode(overview));
-        diagnostics = new StandaloneDiagnostics(settings, run, panels);
+        diagnostics = new StandaloneDiagnostics(settings, run);
+        boolean initialized = false;
+        try {
+            tools = new StandaloneTools(settings, diagnostics.tools(settings, overview), overview.frameworkName());
+            initialized = true;
+        } finally {
+            if (!initialized) diagnostics.close();
+        }
+    }
+
+    RunIdentity run() {
+        return run;
+    }
+
+    boolean cliEnabled() {
+        return tools.cli().enabled();
     }
 
     @Override
     public void close() {
-        diagnostics.close();
+        try {
+            tools.close();
+        } finally {
+            diagnostics.close();
+        }
     }
 
     static boolean isFile(String relative) {
@@ -154,16 +170,20 @@ final class StandaloneHandler implements HttpHandler, AutoCloseable {
     }
 
     private void serveApi(HttpExchange exchange, String route, boolean read) throws IOException {
-        var panel = BootUiPanels.byApiPath(route).map(p -> panels.get(p.id())).orElse(null);
+        if (route.equals("/mcp")) {
+            headers(exchange, 200, JSON);
+            tools.rpc(exchange);
+            return;
+        }
+        var panel =
+                BootUiPanels.byApiPath(route).map(p -> settings.panel(p.id())).orElse(null);
         if (route.startsWith("/dismissed-rules/")) {
-            panel = panels.get(
+            panel = settings.panel(
                     route.startsWith("/dismissed-rules/MEM-") ? BootUiPanels.MEMORY : BootUiPanels.ARCHITECTURE);
         }
         boolean write = !read && !exchange.getRequestMethod().equals("OPTIONS");
         if (panel != null && (!panel.enabled() || (write && panel.readOnly()))) {
-            String reason = panel.enabled()
-                    ? panel.readOnlyReason()
-                    : "Panel is disabled via bootui.panels." + panel.id() + ".enabled=false";
+            String reason = panel.enabled() ? panel.readOnlyReason() : settings.disabledReason(panel.id());
             send(
                     exchange,
                     403,
@@ -183,7 +203,36 @@ final class StandaloneHandler implements HttpHandler, AutoCloseable {
         }
         Object answer;
         try {
-            answer = diagnostics.handle(StandaloneRequest.read(exchange, route));
+            if (route.equals("/cli") || route.equals("/mcp-server")) {
+                if (!read) {
+                    methodNotAllowed(exchange);
+                    return;
+                }
+                answer = route.equals("/cli") ? tools.cli().status() : tools.status();
+            } else if (route.equals("/mcp-server/toggle") || route.startsWith("/cli/tools/")) {
+                if (!exchange.getRequestMethod().equals("POST")) {
+                    exchange.getResponseHeaders().set("Allow", "POST");
+                    error(exchange, 405, "Method not allowed");
+                    return;
+                }
+                var request = StandaloneRequest.read(exchange, route);
+                var types = exchange.getRequestHeaders().get("Content-Type");
+                boolean emptyCli =
+                        route.startsWith("/cli/tools/") && request.body().isEmpty();
+                if (types == null
+                        ? !emptyCli
+                        : types.size() != 1
+                                || !JSON.equalsIgnoreCase(
+                                        types.get(0).split(";", 2)[0].strip())) {
+                    error(exchange, 415, "Expected application/json.");
+                    return;
+                }
+                answer = route.equals("/mcp-server/toggle")
+                        ? tools.toggle(request.booleanBody("enabled"))
+                        : tools.invoke(route.substring("/cli/tools/".length()), request.body());
+            } else {
+                answer = diagnostics.handle(StandaloneRequest.read(exchange, route));
+            }
         } catch (ActionBusyException busy) {
             send(exchange, 409, JSON, StandaloneJson.encode(busy.result()));
             return;
@@ -209,7 +258,13 @@ final class StandaloneHandler implements HttpHandler, AutoCloseable {
             error(exchange, 500, "BootUI diagnostic failed. See the application log.");
             return;
         }
-        if (answer instanceof StandaloneRequest.Download file) {
+        if (answer instanceof CliToolResponse reply) {
+            send(
+                    exchange,
+                    reply.status().code(),
+                    JSON,
+                    StandaloneJson.encode(reply.successful() ? reply.payload() : new Failure(reply.error())));
+        } else if (answer instanceof StandaloneRequest.Download file) {
             attachment(exchange, file.filename());
             send(exchange, 200, file.contentType(), file.bytes());
         } else if (answer instanceof Path file) {

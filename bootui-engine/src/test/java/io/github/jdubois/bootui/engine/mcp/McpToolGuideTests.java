@@ -45,14 +45,9 @@ class McpToolGuideTests {
                                 "%s takes its id from %s, which every stack advertising it must advertise",
                                 entry.name(), from)
                         .containsAll(entry.stacks());
-                if (entry.stacks().contains(McpToolCatalog.Stack.SPRING_MVC)) {
-                    assertThat(McpToolDescriptions.spring(entry.name()))
-                            .as(entry.name())
-                            .contains(from);
-                }
-                if (entry.stacks().contains(McpToolCatalog.Stack.QUARKUS)) {
-                    assertThat(McpToolDescriptions.quarkus(entry.name()))
-                            .as(entry.name())
+                for (var stack : entry.stacks()) {
+                    assertThat(McpToolDescriptions.forStack(entry.name(), stack))
+                            .as("%s on %s", entry.name(), stack)
                             .contains(from);
                 }
             }

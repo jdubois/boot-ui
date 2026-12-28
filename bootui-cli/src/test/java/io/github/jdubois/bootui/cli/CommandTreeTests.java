@@ -235,6 +235,16 @@ class CommandTreeTests {
     }
 
     @Test
+    void helpDistinguishesFrameworkOnlyCommandsFromStandaloneReads() {
+        assertThat(help("vulnerabilities", "scan")).contains("(only on quarkus, spring mvc, spring webflux)");
+        assertThat(help("vulnerabilities", "report"))
+                .contains("Standalone: Read the local dependency inventory.", "Spring Boot and Quarkus:")
+                .doesNotContain("(only on");
+        assertThat(help("overview")).doesNotContain("(only on");
+        assertThat(paths).isEmpty();
+    }
+
+    @Test
     void theCommandListingTagsEveryActionAndNoRead() {
         StringWriter output = new StringWriter();
         BootUiCli.run(

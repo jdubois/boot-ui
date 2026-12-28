@@ -36,7 +36,9 @@ Use a full JDK 17 or later with `jdk.httpserver`, never a production, native-ima
   and embedded CycloneDX metadata, not external scan results. Java Agent reports status without claiming the agent.
   These three panels are read-only.
 
-There are no standalone MCP or CLI endpoints yet. See [standalone settings](PROPERTIES.md#plain-java-preview).
+Run `bootui instances`, then `bootui --app <instanceId> tools` to list this JVM's [CLI commands](CLI.md#every-command).
+For an agent, enable the [MCP Server](features/developer-tools.md#mcp-server) and copy the endpoint from its panel.
+See [standalone settings](PROPERTIES.md#plain-java-preview) to name the application or turn discovery off.
 
 ## Startup compatibility
 

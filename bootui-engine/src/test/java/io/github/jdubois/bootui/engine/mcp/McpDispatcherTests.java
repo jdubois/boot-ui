@@ -650,12 +650,25 @@ class McpDispatcherTests {
         assertThat(dispatcher.dispatch(call("get_emails")))
                 .isEqualTo(new ProtocolError(
                         McpProtocol.INVALID_PARAMS,
-                        "Tool not available in this application: get_emails. Its Email panel does not provide it in"
-                                + " this application.",
+                        "Tool not available in this application: get_emails. Only Spring MVC, Spring WebFlux and Quarkus"
+                                + " advertise it.",
                         Map.of("tool", "get_emails", "panel", "email")));
+        assertThat(dispatcher.dispatch(call("get_config")))
+                .isEqualTo(new ProtocolError(
+                        McpProtocol.INVALID_PARAMS,
+                        "Tool not available in this application: get_config. Its Configuration panel does not provide it"
+                                + " in this application.",
+                        Map.of("tool", "get_config", "panel", "config")));
         assertThat(dispatcher.dispatch(call("does_not_exist")))
                 .isEqualTo(new ProtocolError(McpProtocol.INVALID_PARAMS, "Unknown tool: does_not_exist"));
         assertThat(diagnostics.count()).isZero();
+    }
+
+    @Test
+    void unavailableToolNamesTheStandaloneStack() {
+        assertThat(McpProtocol.unavailableToolMessage(
+                        "example", "Example", null, Set.of(McpToolCatalog.Stack.STANDALONE)))
+                .endsWith("Only Standalone advertises it.");
     }
 
     @Test

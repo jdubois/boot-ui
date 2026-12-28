@@ -36,13 +36,17 @@ claim that any selected release contains this adapter. Verify that release's art
 **Unreleased:** the latest release does not include the [plain Java preview](FRAMEWORK-SUPPORT.md#plain-java-preview).
 The standalone listener serves the shared shell and reports `platform: "standalone"` in `/panels`.
 The ordered catalog includes Scorecard, `memory`, `live-memory`, `jvm-tuning`, `heap-dump`, `threads`, `config`,
-`architecture`, `vulnerabilities` and `java-agent` when supported. Missing capabilities have an explicit reason.
+`architecture`, `vulnerabilities`, `java-agent`, `mcp-server` and `cli` when supported. Missing capabilities have an explicit reason.
 Configuration, local dependency inventory and agent status are always read-only. Memory and Architecture return
 cached reports on GET, scan only on POST, and support retained rule details and rule-level dismissals.
 Thread captures and finite observations belong to the current run and are released on close.
 `/overview` reports `frameworkName: "Plain Java"`, no host web server or profiles, and a stable identity for the
 run. It remains readable when Scorecard is disabled. The application homepage link returns to the console root.
-Closing the handle releases the listener. A second active start in the same class loader is rejected.
+The [MCP](#_6-7-mcp-server-for-ai-agents) and [CLI](#_6-8-command-line-endpoint) endpoints share the
+[standalone subset](CLI.md#every-command) and omit tools for unavailable capabilities. MCP starts off by default.
+With CLI discovery enabled, the lease records the bound loopback URL, API mount, `Plain Java` and the same
+`run.instanceId` as Overview. Closing the handle releases the listener and its lease. A second active start in
+the same class loader is rejected.
 
 Maturity is stated honestly: the **Spring Boot servlet adapter is complete** (all panels). The **Spring Boot WebFlux
 adapter** reuses the same engine and serves the large majority of panels unmodified or over a rebuilt reactive capture
@@ -4004,8 +4008,8 @@ Tools group) that documents what the server exposes and provides a runtime on/of
 Design rules:
 
 - **Opt-in and fail-closed.** Disabled by default on ordinary launches. `bootui.mcp.enabled=ON` starts it enabled; `OFF` (default) and `AUTO`
-  start it disabled. BootUI's own activation condition keeps it confined to dev contexts, so it is never reachable in
-  production.
+  start it disabled. Spring Boot and Quarkus enforce development activation. The plain Java preview requires an
+  explicit development entry point; it cannot detect production environments.
 - **Runtime toggle that overrides configuration.** The MCP server beans are always registered while BootUI is active,
   but the transport only serves requests while the server is enabled. The live state is initialized from
   `bootui.mcp.enabled` and can be flipped at runtime from the MCP Server panel (`POST /bootui/api/mcp-server/toggle`),

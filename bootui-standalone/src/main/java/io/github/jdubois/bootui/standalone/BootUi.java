@@ -1,16 +1,17 @@
 package io.github.jdubois.bootui.standalone;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.jdubois.bootui.engine.mcp.McpProtocol;
 import io.github.jdubois.bootui.engine.support.BootUiThreads;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.util.Optional;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -22,12 +23,15 @@ public final class BootUi implements AutoCloseable {
     private final ExecutorService workers;
     private final StandaloneHandler handler;
     private final URI url;
+    private final StandaloneLease lease;
 
-    private BootUi(HttpServer server, ExecutorService workers, StandaloneHandler handler, URI url) {
+    private BootUi(
+            HttpServer server, ExecutorService workers, StandaloneHandler handler, URI url, StandaloneLease lease) {
         this.server = server;
         this.workers = workers;
         this.handler = handler;
         this.url = url;
+        this.lease = lease;
     }
 
     /**
@@ -44,7 +48,7 @@ public final class BootUi implements AutoCloseable {
 
     static synchronized BootUi start(StandaloneSettings settings) throws IOException {
         if (!settings.enabled()) {
-            return new BootUi(null, null, null, null);
+            return new BootUi(null, null, null, null, null);
         }
         if (active != null) {
             throw new IllegalStateException("The standalone BootUI console is already running");
@@ -54,16 +58,18 @@ public final class BootUi implements AutoCloseable {
                         .anyMatch(arg -> arg.startsWith("-XX:AOTCache=") || arg.startsWith("-XX:AOTCacheOutput="))) {
             throw new IllegalStateException("Standalone BootUI requires a development JVM without an AOT cache");
         }
+        // Blocking tool calls must not queue cancellation and status requests behind the calls they control.
         var workers = new ThreadPoolExecutor(
-                2,
-                2,
                 0,
+                2 * McpProtocol.DEFAULT_MAX_CONCURRENT_CALLS + 2,
+                30,
                 TimeUnit.SECONDS,
-                new ArrayBlockingQueue<>(16),
+                new SynchronousQueue<>(),
                 BootUiThreads.daemonFactory("bootui-http-", BootUi.class.getClassLoader()),
                 new ThreadPoolExecutor.CallerRunsPolicy());
         HttpServer server = HttpServer.create();
         StandaloneHandler handler = null;
+        var lease = new StandaloneLease();
         boolean started = false;
         try {
             handler = new StandaloneHandler(settings);
@@ -71,17 +77,19 @@ public final class BootUi implements AutoCloseable {
             server.createContext("/", handler);
             server.bind(new InetSocketAddress("127.0.0.1", settings.port()), 16);
             var bound = server.getAddress();
-            URI url = URI.create(
-                    "http://" + bound.getAddress().getHostAddress() + ":" + bound.getPort() + settings.path() + "/");
+            String baseUrl = "http://" + bound.getAddress().getHostAddress() + ":" + bound.getPort();
+            URI url = URI.create(baseUrl + settings.path() + "/");
             startDispatcher(server);
+            lease.publish(settings, handler, baseUrl);
             if (settings.showBanner()) {
                 System.getLogger(BootUi.class.getName()).log(System.Logger.Level.INFO, "BootUI is available at " + url);
             }
-            active = new BootUi(server, workers, handler, url);
+            active = new BootUi(server, workers, handler, url, lease);
             started = true;
             return active;
         } finally {
             if (!started) {
+                lease.close();
                 server.stop(0);
                 workers.shutdownNow();
                 if (handler != null) handler.close();
@@ -112,6 +120,7 @@ public final class BootUi implements AutoCloseable {
     public void close() {
         synchronized (BootUi.class) {
             if (active == this) {
+                lease.close();
                 server.stop(0);
                 workers.shutdownNow();
                 active = null;

@@ -422,6 +422,11 @@ agent will see before you wire it up.
 
 ### Tools the agent can call
 
+**Unreleased:** the latest release has no [plain Java preview](FRAMEWORK-SUPPORT.md#plain-java-preview).
+For `Plain Java`, start with `tools/list` and `get_overview`. The [command table](CLI.md#every-command) marks
+standalone tools `all`. `get_vulnerabilities_report` lists local dependencies only; it cannot assess their safety.
+Architecture tools require an application package and ArchUnit.
+
 Tools whose backing panel/controller is absent (for example Hibernate or Spring Security when those libraries are not on
 the classpath) are not advertised. Calling one anyway answers JSON-RPC `-32602` with the reason in the message, such as
 `Tool not available in this application: get_kafka_activity. Its Kafka panel is unavailable: …`, and in `error.data`

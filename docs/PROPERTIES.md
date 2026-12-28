@@ -32,6 +32,12 @@ underscores), once at startup. It does not load configuration files.
   use the shared defaults. Restart the console to change them.
 - `bootui.standalone.base-package` selects the application package for Architecture. By default BootUI uses
   the package of the class calling `BootUi.start()`. Set it explicitly when calling from the unnamed package.
+- `bootui.standalone.application-name` names the JVM in Overview and `bootui instances` (default `Java application`).
+  Use a non-sensitive name of 1 to 128 characters.
+- The [CLI endpoint](#command-line-endpoint) and local discovery default to on. Set
+  `bootui.cli.instance-discovery.enabled=false` to skip the lease, or `bootui.cli.enabled=false` to turn off both.
+  The [MCP server](#mcp-server) starts off unless `bootui.mcp.enabled=ON`. Its allowlist and limits are independent
+  of the CLI. Use durations such as `30s` or `500ms` for execution timeouts.
 - `bootui.expose-values` accepts `MASKED` (default) or `METADATA_ONLY`. Standalone rejects `FULL` and
   `bootui.mask-secrets=false`. Configuration reads the current values but cannot edit them.
 - The `bootui.memory.include-histogram`, `bootui.heap-dump.*`, `bootui.threads.*` and

@@ -3,14 +3,19 @@ package io.github.jdubois.bootui.standalone;
 import static io.github.jdubois.bootui.engine.safety.BootUiInternalMount.isUnder;
 
 import io.github.jdubois.bootui.core.BootUiPathNormalizer;
+import io.github.jdubois.bootui.core.SecretMasker;
 import io.github.jdubois.bootui.core.ValueExposure;
 import io.github.jdubois.bootui.core.dto.PanelDto;
 import io.github.jdubois.bootui.core.dto.PanelsReport;
 import io.github.jdubois.bootui.engine.heapdump.HeapDumpService;
+import io.github.jdubois.bootui.engine.mcp.McpToolAllowlist;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.support.InternalPackageMatcher;
 import io.github.jdubois.bootui.engine.support.RelaxedNames;
 import io.github.jdubois.bootui.spi.ExposurePolicy;
+import io.github.jdubois.bootui.spi.McpPanelPolicy;
+import java.time.Duration;
+import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
@@ -24,8 +29,9 @@ record StandaloneSettings(
         PanelsReport manifest,
         Source source,
         ValueExposure valueExposure,
-        String basePackage)
-        implements ExposurePolicy {
+        String basePackage,
+        String applicationName)
+        implements ExposurePolicy, McpPanelPolicy {
     static StandaloneSettings system() {
         String caller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
                 .walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
@@ -33,8 +39,10 @@ record StandaloneSettings(
                         .map(Class::getPackageName)
                         .findFirst()
                         .orElse(""));
-        return read(
+        var settings = read(
                 System::getProperty, System.getenv(), InternalPackageMatcher.BOOTUI.matchesName(caller) ? "" : caller);
+        if (settings.enabled()) rejectNestedAllowlist(System.getProperties().stringPropertyNames());
+        return settings;
     }
 
     static StandaloneSettings read(Function<String, String> properties, Map<String, String> environment) {
@@ -46,7 +54,18 @@ record StandaloneSettings(
         var value = new Source(properties, environment::get);
         String mode = value.get("bootui.enabled", "OFF");
         if (mode.strip().equalsIgnoreCase("auto") || !parseFlag(mode, "bootui.enabled")) {
-            return new StandaloneSettings(false, false, 0, null, null, null, value, ValueExposure.METADATA_ONLY, "");
+            return new StandaloneSettings(
+                    false, false, 0, null, null, null, value, ValueExposure.METADATA_ONLY, "", "");
+        }
+        rejectNestedAllowlist(environment.keySet());
+        String appName = value.get("bootui.standalone.application-name", "Java application")
+                .strip();
+        if (appName.isBlank()
+                || appName.length() > 128
+                || appName.chars().anyMatch(Character::isISOControl)
+                || new SecretMasker().shouldMask("applicationName", appName)) {
+            throw new IllegalArgumentException(
+                    "bootui.standalone.application-name must be a non-sensitive name of 1 to 128 characters.");
         }
         if (value.flag("bootui.allow-non-localhost", false)
                 || value.flag("bootui.trust-container-gateway", false)
@@ -98,7 +117,44 @@ record StandaloneSettings(
                 new PanelsReport(PanelsReport.PLATFORM_STANDALONE, panels),
                 value,
                 exposure,
-                basePackage);
+                basePackage,
+                appName);
+    }
+
+    private static void rejectNestedAllowlist(Iterable<String> names) {
+        for (String name : names) {
+            String key = RelaxedNames.canonicalize(name);
+            if (key.startsWith(McpToolAllowlist.PROPERTY + ".") || key.startsWith(McpToolAllowlist.PROPERTY + "[")) {
+                throw McpToolAllowlist.invalidShape();
+            }
+        }
+    }
+
+    PanelDto panel(String id) {
+        return manifest.panels().stream()
+                .filter(panel -> panel.id().equals(id))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Override
+    public boolean isEnabled(String id) {
+        return panel(id).enabled();
+    }
+
+    @Override
+    public String disabledReason(String id) {
+        return "Panel is disabled via bootui.panels." + id + ".enabled=false";
+    }
+
+    @Override
+    public boolean isReadOnly(String id) {
+        return panel(id).readOnly();
+    }
+
+    @Override
+    public String readOnlyReason(String id) {
+        return panel(id).readOnlyReason();
     }
 
     @Override
@@ -137,6 +193,8 @@ record StandaloneSettings(
         String unavailable =
                 switch (panel.id()) {
                     case BootUiPanels.OVERVIEW,
+                            BootUiPanels.CLI,
+                            BootUiPanels.MCP_SERVER,
                             BootUiPanels.MEMORY,
                             BootUiPanels.LIVE_MEMORY,
                             BootUiPanels.JVM_TUNING,
@@ -201,6 +259,23 @@ record StandaloneSettings(
             int raw = integer(key, fallback);
             if (raw <= 0) throw new IllegalArgumentException(key + " must be positive.");
             return raw;
+        }
+
+        long timeoutMillis(String key, long fallback) {
+            String raw = get(key, fallback + "ms").strip().toLowerCase(Locale.ROOT);
+            try {
+                long millis;
+                if (raw.matches("[0-9]+ms")) {
+                    millis = Long.parseLong(raw.substring(0, raw.length() - 2));
+                } else {
+                    millis = Duration.parse(raw.startsWith("p") ? raw : "PT" + raw)
+                            .toMillis();
+                }
+                if (millis > 0 && millis <= Long.MAX_VALUE - 10_000) return millis;
+            } catch (DateTimeParseException | ArithmeticException | NumberFormatException invalid) {
+                throw new IllegalArgumentException(key + " must be a positive duration such as 30s.");
+            }
+            throw new IllegalArgumentException(key + " is out of range.");
         }
     }
 

@@ -886,6 +886,52 @@ public final class McpToolDescriptions {
 
     private McpToolDescriptions() {}
 
+    public static String forStack(String name, McpToolCatalog.Stack stack) {
+        return switch (stack) {
+            case SPRING_MVC, SPRING_WEBFLUX -> spring(name);
+            case QUARKUS -> quarkus(name);
+            case STANDALONE -> standalone(name);
+        };
+    }
+
+    /** Guidance for tools explicitly supported by the plain Java listener. */
+    public static String standalone(String name) {
+        McpToolCatalog.require(name, McpToolCatalog.Stack.STANDALONE);
+        String description =
+                switch (name) {
+                    case "get_overview" ->
+                        "Return the application identity and runtime context. Check the Plain Java run identity before "
+                                + "comparing evidence from different JVM launches.";
+                    case "get_config" ->
+                        "Search configuration by name or displayed value. This read covers system properties and environment "
+                                + "variables only. Secret-like values are masked; metadata-only mode omits values. Prefer a "
+                                + "narrow query; limit defaults to 25. page.total counts all properties before filtering "
+                                + "and page.matched counts query hits.";
+                    case "get_vulnerabilities_report" ->
+                        "Read the local dependency inventory. This lists Maven and embedded CycloneDX metadata only, "
+                                + "without contacting a provider or scanning for vulnerabilities. Filter by coordinates; "
+                                + "limit defaults to 10. Missing findings do not mean the dependencies are safe.";
+                    case "get_agent_status" ->
+                        "Read the BootUI Java agent's status. This read-only tool never claims, installs, or changes the agent. "
+                                + "Use query to filter any reported sensors by id; an empty list is not proof of inactivity.";
+                    case "get_live_memory" ->
+                        "Return current heap, non-heap and per-pool memory usage without requesting GC or a class histogram. "
+                                + "Use get_jvm_tuning for sizing recommendations and get_threads for thread states.";
+                    case "get_jvm_tuning_advisor" ->
+                        "Return passive JVM memory planning and garbage collector guidance. Optional query qualifiers "
+                                + "(jdk:<version>, vendor:<name>, cores:<count>, memory:<mib>, "
+                                + "objective:<latency|throughput|footprint|balanced|development>, slo:<ms>) model a target "
+                                + "deployment without requesting GC, thread dumps, class histograms or JFR recordings. "
+                                + "Treat candidate flags as hypotheses, not measured improvements.";
+                    case "get_startup_check" ->
+                        "Read launch-level JVM startup signals and recommendations. These are derived values only, "
+                                + "including the JDK, launch form, garbage collectors and heap size. Verify STARTUP-* "
+                                + "findings against the intended launch; this read changes nothing.";
+                    default -> common(name);
+                };
+        return description + advisorGuidance(name, false) + compactAnswer(name) + footprintGuidance(name);
+    }
+
     public static String spring(String name) {
         return springDescription(name) + advisorGuidance(name, false) + compactAnswer(name) + footprintGuidance(name);
     }
@@ -1014,7 +1060,7 @@ public final class McpToolDescriptions {
             return "Enable low-footprint mode: pause BootUI recording, irreversibly discard buffered diagnostics, "
                     + "and request GC (a hint the JVM may ignore). Ask for approval first. Idempotent: enabling "
                     + "again does not clear or request GC again. Returns a compact acknowledgement with offload "
-                    + "totals and failures; get_low_footprint lists component outcomes. The Java agent keeps running.";
+                    + "totals and failures; get_low_footprint lists component outcomes. An active Java agent keeps running.";
         }
         if (name.equals("disable_low_footprint")) {
             return "Disable low-footprint mode and release its recording hold. Cleared data cannot be recovered; "

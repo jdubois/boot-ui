@@ -111,7 +111,8 @@ public final class CliService {
         return InstanceLease.composeApiPath(apiPath, prefixes);
     }
 
-    public static Path writeInstanceLease(
+    // Adapters sharing an engine also share a lease filename. Serialize writes with ownership checks.
+    public static synchronized Path writeInstanceLease(
             RunIdentity run,
             String appName,
             String framework,
@@ -130,7 +131,7 @@ public final class CliService {
         }
     }
 
-    public static void deleteInstanceLease(Path leaseFile) {
+    public static synchronized void deleteInstanceLease(Path leaseFile) {
         InstanceLease.deleteQuietly(leaseFile);
     }
 

@@ -305,10 +305,14 @@ public final class McpProtocol {
                     .append(trimmed)
                     .append(".!?".indexOf(trimmed.charAt(trimmed.length() - 1)) >= 0 ? "" : ".");
         } else if (stacks.size() < McpToolCatalog.Stack.values().length) {
+            List<String> names =
+                    stacks.stream().sorted().map(McpProtocol::stackName).toList();
+            int last = names.size() - 1;
             message.append("Only ")
-                    .append(String.join(
-                            " and ",
-                            stacks.stream().sorted().map(McpProtocol::stackName).toList()))
+                    .append(
+                            names.size() > 2
+                                    ? String.join(", ", names.subList(0, last)) + " and " + names.get(last)
+                                    : String.join(" and ", names))
                     .append(stacks.size() == 1 ? " advertises it." : " advertise it.");
         } else {
             message.append("Its ").append(panelTitle).append(" panel does not provide it in this application.");
@@ -321,6 +325,7 @@ public final class McpProtocol {
             case SPRING_MVC -> "Spring MVC";
             case SPRING_WEBFLUX -> "Spring WebFlux";
             case QUARKUS -> "Quarkus";
+            case STANDALONE -> "Standalone";
         };
     }
 

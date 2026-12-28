@@ -83,6 +83,7 @@ class BootUiTests {
         var process = new ProcessBuilder(
                         Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                         "-Dbootui.enabled=true",
+                        "-Dbootui.cli.instance-discovery.enabled=false",
                         "-cp",
                         System.getProperty("java.class.path"),
                         PlainMain.class.getName())
@@ -111,6 +112,7 @@ class BootUiTests {
     }
 
     static StandaloneSettings settings(Map<String, String> overrides) {
-        return StandaloneSettings.read(overrides::get, Map.of("BOOTUI_ENABLED", "ON"));
+        return StandaloneSettings.read(
+                overrides::get, Map.of("BOOTUI_ENABLED", "ON", "BOOTUI_CLI_INSTANCE_DISCOVERY_ENABLED", "false"));
     }
 }

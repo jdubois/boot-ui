@@ -1,6 +1,8 @@
 package io.github.jdubois.bootui.standalone;
 
-import io.github.jdubois.bootui.core.dto.PanelDto;
+import static io.github.jdubois.bootui.engine.mcp.McpToolCatalog.Stack.STANDALONE;
+
+import io.github.jdubois.bootui.core.dto.OverviewDto;
 import io.github.jdubois.bootui.engine.config.ConfigService;
 import io.github.jdubois.bootui.engine.correlation.RunIdentity;
 import io.github.jdubois.bootui.engine.heapdump.HeapDumpService;
@@ -9,8 +11,18 @@ import io.github.jdubois.bootui.engine.javaagent.AgentBridgeAccess;
 import io.github.jdubois.bootui.engine.javaagent.AgentSetupSnippets;
 import io.github.jdubois.bootui.engine.javaagent.JavaAgentService;
 import io.github.jdubois.bootui.engine.javaagent.JavaAgentSettings;
+import io.github.jdubois.bootui.engine.mcp.McpAgentViews;
+import io.github.jdubois.bootui.engine.mcp.McpArguments;
+import io.github.jdubois.bootui.engine.mcp.McpLowFootprint;
+import io.github.jdubois.bootui.engine.mcp.McpScanSummaries;
+import io.github.jdubois.bootui.engine.mcp.McpTool;
+import io.github.jdubois.bootui.engine.mcp.McpToolCatalog;
+import io.github.jdubois.bootui.engine.mcp.McpToolClientException;
+import io.github.jdubois.bootui.engine.mcp.McpToolDescriptions;
+import io.github.jdubois.bootui.engine.mcp.ThreadAnalysisMcpTools;
 import io.github.jdubois.bootui.engine.memory.JvmTuningAdvisorService;
 import io.github.jdubois.bootui.engine.memory.LowFootprintService;
+import io.github.jdubois.bootui.engine.memory.MemoryAgentViews;
 import io.github.jdubois.bootui.engine.memory.MemoryOffloadService;
 import io.github.jdubois.bootui.engine.memory.MemoryReportProvider;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
@@ -18,8 +30,9 @@ import io.github.jdubois.bootui.engine.startup.StartupCheck;
 import io.github.jdubois.bootui.engine.startup.StartupCheckContext;
 import io.github.jdubois.bootui.spi.HealthProbeManifest;
 import io.github.jdubois.bootui.spi.MemoryRuntimeConfig;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.function.Function;
 
 /** One set of diagnostic services and retained evidence per listener, never shared across restarts. */
 final class StandaloneDiagnostics implements AutoCloseable {
@@ -34,7 +47,7 @@ final class StandaloneDiagnostics implements AutoCloseable {
     private final StandaloneAdvisors advisors;
     private final JavaAgentService agent;
 
-    StandaloneDiagnostics(StandaloneSettings settings, RunIdentity run, Map<String, PanelDto> panels) {
+    StandaloneDiagnostics(StandaloneSettings settings, RunIdentity run) {
         var source = settings.source();
         configuration = new ConfigService(new StandaloneConfiguration(), settings);
         live = new MemoryReportProvider(new PlainRuntime(), settings);
@@ -56,7 +69,7 @@ final class StandaloneDiagnostics implements AutoCloseable {
             advisors = new StandaloneAdvisors(
                     settings,
                     threads.dumps(),
-                    panels.get(BootUiPanels.ARCHITECTURE).available());
+                    settings.panel(BootUiPanels.ARCHITECTURE).available());
             initialized = true;
         } finally {
             if (!initialized) threads.close();
@@ -65,6 +78,56 @@ final class StandaloneDiagnostics implements AutoCloseable {
 
     private boolean lowFootprint() {
         return footprint.active();
+    }
+
+    /** Same services, scan snapshots, and thread captures as REST; registration never invokes a handler. */
+    List<McpTool> tools(StandaloneSettings settings, OverviewDto overview) {
+        var tools = new ArrayList<McpTool>();
+        tools.add(tool("get_overview", args -> overview));
+        tools.add(tool(
+                "get_config",
+                args -> McpAgentViews.config(configuration.list(args.query(), null, false, null, args.limit()))));
+        tools.add(tool("get_agent_status", args -> McpAgentViews.agentStatus(agent.report(), args.query())));
+        tools.add(tool(
+                "get_vulnerabilities_report",
+                args -> McpAgentViews.vulnerabilities(dependencies.report(), args.query(), args.limit())));
+        tools.add(tool(
+                "get_live_memory",
+                args -> MemoryAgentViews.liveMemory(live.buildReport(null, null, null, null, false))));
+        tools.add(tool(
+                "get_jvm_tuning", args -> MemoryAgentViews.jvmTuning(live.buildReport(null, null, null, null, false))));
+        tools.add(tool("get_jvm_tuning_advisor", args -> {
+            try {
+                return tuning.adviseFromQuery(args.query());
+            } catch (IllegalArgumentException invalid) {
+                throw new McpToolClientException(400, invalid.getMessage());
+            }
+        }));
+        tools.add(tool("get_startup_check", args -> StartupCheck.report(StartupCheckContext.unknown())));
+        tools.add(tool("get_heap_dump_report", args -> heap.report()));
+        tools.add(tool("analyze_heap_dump", args -> heap.analyze()));
+        tools.add(tool("memory_scan", args -> McpScanSummaries.memory(advisors.memory(true, null))));
+        tools.add(tool("get_memory_report", args -> advisors.memory(false, null)));
+        tools.add(tool("architecture_scan", args -> McpScanSummaries.architecture(advisors.architecture(true))));
+        tools.add(tool("get_architecture_report", args -> advisors.architecture(false)));
+        for (String advisor : List.of(BootUiPanels.MEMORY, BootUiPanels.ARCHITECTURE)) {
+            tools.add(tool(
+                    "get_" + advisor + "_rule_violations",
+                    args -> advisors.violations(advisor, args.id(), args.scanId(), args.offset(), args.limit())));
+        }
+        tools.add(tool("get_threads", args -> threads.dumps().report(args.query(), null, 0, args.limit())));
+        tools.addAll(ThreadAnalysisMcpTools.tools(threads.analysis(), STANDALONE));
+        tools.addAll(McpLowFootprint.tools(footprint, STANDALONE));
+        return tools.stream()
+                .filter(tool -> settings.panel(tool.panelId()).available())
+                .map(tool -> McpLowFootprint.decorate(tool, footprint))
+                .toList();
+    }
+
+    private static McpTool tool(String name, Function<McpArguments, Object> handler) {
+        var entry = McpToolCatalog.require(name, STANDALONE);
+        return new McpTool(
+                name, McpToolDescriptions.standalone(name), entry.schema(), entry.panelId(), entry.action(), handler);
     }
 
     Object handle(StandaloneRequest request) {

@@ -57,12 +57,13 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
-      "summary": "Return the BootUI Java agent's status: NOT_ATTACHED, DORMANT, ARMED, HELD by another application, DISARMED, UNAVAILABLE, FAILED, or DISABLED with a reason; versions, the current claim, sensors, and setup snippets that attach it.",
-      "description": "Return the BootUI Java agent's status: NOT_ATTACHED, DORMANT, ARMED, HELD by another application, DISARMED, UNAVAILABLE, FAILED, or DISABLED with a reason; versions, the current claim, sensors, and setup snippets that attach it. This read never claims, installs, or changes the agent. Sensors are summarized (state, counters, failures); query with a sensor id, such as executors, to list only matching sensors with their hooks and self-test steps. Every matching sensor is listed, so the tool takes no limit. Once the executors sensor has counted overflow, a task object several requests submit may have run with another request's context.",
+      "summary": "Read the BootUI Java agent's status.",
+      "description": "Standalone: Read the BootUI Java agent's status. This read-only tool never claims, installs, or changes the agent. Use query to filter any reported sensors by id; an empty list is not proof of inactivity. Spring Boot and Quarkus: Return the BootUI Java agent's status: NOT_ATTACHED, DORMANT, ARMED, HELD by another application, DISARMED, UNAVAILABLE, FAILED, or DISABLED with a reason; versions, the current claim, sensors, and setup snippets that attach it. This read never claims, installs, or changes the agent. Sensors are summarized (state, counters, failures); query with a sensor id, such as executors, to list only matching sensors with their hooks and self-test steps. Every matching sensor is listed, so the tool takes no limit. Once the executors sensor has counted overflow, a task object several requests submit may have run with another request's context.",
       "example": "bootui agent status --query executors",
-      "queryHelp": "a sensor id, such as executors, for its hooks and self-test steps"
+      "queryHelp": "a sensor id, such as executors, for available hooks and self-test steps"
     },
     {
       "name": "get_ai_overview",
@@ -88,7 +89,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Return the last completed Architecture advisor report without starting a new classpath scan.",
       "description": "Return the last completed Architecture advisor report without starting a new classpath scan. Use this cached evidence before deciding whether an active architecture_scan is necessary. sampleViolations are bounded previews (up to 10), not the full violationCount. Use violationDetails.scanId with get_architecture_rule_violations to page cached retained details without scanning again. Check truncated for missing details, including retention overflow; a terminal page does not guarantee completeness when truncated. Verify each finding before changing code. sampleLocations aligns index-for-index with sampleViolations when non-empty (a null entry has no location): className, memberName, kind, sourceFile, line, sourcePath and precision (LINE, MEMBER or CLASS). Open sourcePath at line to go straight to the code; violationDetails.locationNotes says why a path is missing.",
@@ -103,7 +105,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Actively scan application classes for architecture and dependency violations.",
       "description": "Actively scan application classes for architecture and dependency violations. Use for structural reviews; verify each finding against intended module boundaries before changing code. It answers with a compact summary, not the report: scan, findingsFound, severityCounts, at most 10 topFindings (id, title, severity, count), most severe first, moreFindings counting the findings left out, evidence and violationDetails.scanId. Read the cached report with get_architecture_report and page a rule's retained violations with get_architecture_rule_violations, without scanning again.",
@@ -118,7 +121,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Read one page of retained violations for the exact rule id from get_architecture_report and that cached report's violationDetails.scanId.",
       "description": "Read one page of retained violations for the exact rule id from get_architecture_report and that cached report's violationDetails.scanId. This never starts a scan. Default offset 0 and limit 100; limit is capped at min(1000, transport max-results). Advance by page.returned while page.hasMore; page.total and page.matched count retained entries, not violationCount. If truncated, retention overflow or unavailable upstream details prevent a complete list. Verify each finding before changing code. A refusal is a tool error whose text says why: an unknown rule (not a rule of this advisor), a rule with no findings in that scan (it passed, was skipped, or failed), or a stale or missing scanId, for which reread the cached report rather than start a new scan. On MCP -32003 byte-budget refusal, retry the same scanId and offset with a smaller limit; a refusal is not an empty or completed page. A non-empty locations list aligns index-for-index with violations (a null entry has no location); an empty list means no violation on the page has one. A page's violationCount is the scan's total; where its suppressed list is non-empty, entries marked true were dismissed by the developer and no longer count in the report.",
@@ -317,11 +321,12 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
-      "summary": "Search effective configuration by name or displayed value and return a bounded result.",
-      "description": "Search effective configuration by name or displayed value and return a bounded result. Name search is relaxed-binding aware: it ignores case and treats `_` and `-` as `.`, so the dotted, kebab-case, and `UPPER_SNAKE_CASE` spellings of one property all find it — `bootui.mcp.enabled` also finds a value supplied as the environment variable `BOOTUI_MCP_ENABLED`, which is enumerated under that literal name. Values are matched literally, and each row reports the exact name and source its property source published. In `page`, `total` counts every property before filtering while `matched` counts the query hits, so `matched: 0` means this query found nothing, not that the property is absent — retry with a shorter query before concluding it is unset. Secret-like configuration values are masked; prefer a narrow query. At most limit (25) properties; propertySuggestions, the browser's completion list, is always empty here.",
-      "example": "bootui config --query server.port"
+      "summary": "Search configuration by name or displayed value.",
+      "description": "Standalone: Search configuration by name or displayed value. This read covers system properties and environment variables only. Secret-like values are masked; metadata-only mode omits values. Prefer a narrow query; limit defaults to 25. page.total counts all properties before filtering and page.matched counts query hits. Spring Boot and Quarkus: Search effective configuration by name or displayed value and return a bounded result. Name search is relaxed-binding aware: it ignores case and treats `_` and `-` as `.`, so the dotted, kebab-case, and `UPPER_SNAKE_CASE` spellings of one property all find it — `bootui.mcp.enabled` also finds a value supplied as the environment variable `BOOTUI_MCP_ENABLED`, which is enumerated under that literal name. Values are matched literally, and each row reports the exact name and source its property source published. In `page`, `total` counts every property before filtering while `matched` counts the query hits, so `matched: 0` means this query found nothing, not that the property is absent — retry with a shorter query before concluding it is unset. Secret-like configuration values are masked; prefer a narrow query. At most limit (25) properties; propertySuggestions, the browser's completion list, is always empty here.",
+      "example": "bootui config --query java.version"
     },
     {
       "name": "get_crac_report",
@@ -871,10 +876,11 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
-      "summary": "Return passive, evidence-driven JVM memory planning notes, steady-state workload and organic GC observations, version- and vendor-gated garbage-collector candidate hypotheses, and comparability-gated previous-versus-current run comparisons without requesting GC, class histograms, thread dumps, or JFR recordings.",
-      "description": "Return passive, evidence-driven JVM memory planning notes, steady-state workload and organic GC observations, version- and vendor-gated garbage-collector candidate hypotheses, and comparability-gated previous-versus-current run comparisons without requesting GC, class histograms, thread dumps, or JFR recordings. Optional query qualifiers (jdk:<version>, vendor:<name>, cores:<count>, memory:<mib>, objective:<latency|throughput|footprint|balanced|development>, slo:<ms>) evaluate a target deployment; omitted qualifiers stay null rather than assumed. Candidate flags are hypotheses that require a JVM restart and controlled before/after run comparison; recommendedWinner requires a clear improvement without material regressions. Development compares two cold starts without traffic minimums; other objectives require at least 30 HTTP requests and 20 warm latency samples per run. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "summary": "Return passive JVM memory planning and garbage collector guidance.",
+      "description": "Standalone: Return passive JVM memory planning and garbage collector guidance. Optional query qualifiers (jdk:<version>, vendor:<name>, cores:<count>, memory:<mib>, objective:<latency|throughput|footprint|balanced|development>, slo:<ms>) model a target deployment without requesting GC, thread dumps, class histograms or JFR recordings. Treat candidate flags as hypotheses, not measured improvements. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run. Spring Boot and Quarkus: Return passive, evidence-driven JVM memory planning notes, steady-state workload and organic GC observations, version- and vendor-gated garbage-collector candidate hypotheses, and comparability-gated previous-versus-current run comparisons without requesting GC, class histograms, thread dumps, or JFR recordings. Optional query qualifiers (jdk:<version>, vendor:<name>, cores:<count>, memory:<mib>, objective:<latency|throughput|footprint|balanced|development>, slo:<ms>) evaluate a target deployment; omitted qualifiers stay null rather than assumed. Candidate flags are hypotheses that require a JVM restart and controlled before/after run comparison; recommendedWinner requires a clear improvement without material regressions. Development compares two cold starts without traffic minimums; other objectives require at least 30 HTTP requests and 20 warm latency samples per run. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
       "example": "bootui jvm advisor --query 'jdk:25 vendor:temurin cores:4 memory:2048 objective:latency slo:25'",
       "queryHelp": "optional whitespace-separated key:value qualifiers: jdk:<version>, vendor:<temurin|redhat|corretto|zulu|liberica|microsoft|oracle|semeru|native-image>, cores:<count>, memory:<mib>, objective:<latency|throughput|footprint|balanced|development>, and slo:<ms>; omit query to evaluate observed defaults without inventing target constraints"
     },
@@ -887,10 +893,11 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
-      "summary": "Return launch-level signals of this JVM that affect start-up time, as derived values only: the JDK version and vendor, the launch form (JAR, MAIN_CLASS, or UNKNOWN), whether classes load through the Spring Boot nested-JAR class loader, whether an AOT cache or CDS archive is requested and actually mapped, whether the BootUI Java agent is attached, the garbage collectors, processors, maximum heap, uptime, and the framework facts the runtime knows (lazy initialization, JSP engine, Tomcat TLD skip patterns, start-up duration), null when unknown.",
-      "description": "Return launch-level signals of this JVM that affect start-up time, as derived values only: the JDK version and vendor, the launch form (JAR, MAIN_CLASS, or UNKNOWN), whether classes load through the Spring Boot nested-JAR class loader, whether an AOT cache or CDS archive is requested and actually mapped, whether the BootUI Java agent is attached, the garbage collectors, processors, maximum heap, uptime, and the framework facts the runtime knows (lazy initialization, JSP engine, Tomcat TLD skip patterns, start-up duration), null when unknown. Findings carry an id (STARTUP-*), a severity, evidence, a suggested optimization, and how BootUI confirms the change. applicable is false on a GraalVM native image. Findings describe how this JVM was launched, which in development usually differs from production; confirm the production launch before ranking them. This reads MXBeans and system properties only and changes nothing; per-bean start-up steps come from get_startup_timeline.",
+      "summary": "Read launch-level JVM startup signals and recommendations.",
+      "description": "Standalone: Read launch-level JVM startup signals and recommendations. These are derived values only, including the JDK, launch form, garbage collectors and heap size. Verify STARTUP-* findings against the intended launch; this read changes nothing. Spring Boot and Quarkus: Return launch-level signals of this JVM that affect start-up time, as derived values only: the JDK version and vendor, the launch form (JAR, MAIN_CLASS, or UNKNOWN), whether classes load through the Spring Boot nested-JAR class loader, whether an AOT cache or CDS archive is requested and actually mapped, whether the BootUI Java agent is attached, the garbage collectors, processors, maximum heap, uptime, and the framework facts the runtime knows (lazy initialization, JSP engine, Tomcat TLD skip patterns, start-up duration), null when unknown. Findings carry an id (STARTUP-*), a severity, evidence, a suggested optimization, and how BootUI confirms the change. applicable is false on a GraalVM native image. Findings describe how this JVM was launched, which in development usually differs from production; confirm the production launch before ranking them. This reads MXBeans and system properties only and changes nothing; per-bean start-up steps come from get_startup_timeline.",
       "example": "bootui jvm startup"
     },
     {
@@ -902,7 +909,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Return the current JVM sizing facts and generated tuning recommendations using detected defaults: the JVM's arguments, the memory calculation, suggested options, and the Kubernetes recommendation; per-pool usage comes from get_live_memory.",
       "description": "Return the current JVM sizing facts and generated tuning recommendations using detected defaults: the JVM's arguments, the memory calculation, suggested options, and the Kubernetes recommendation; per-pool usage comes from get_live_memory. This is a passive calculation and does not change JVM or container settings.",
@@ -963,7 +971,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Disable low-footprint mode and release its recording hold.",
       "description": "Disable low-footprint mode and release its recording hold. Cleared data cannot be recovered; individually paused recorders stay paused. Ask for approval first. Idempotent. Returns a compact acknowledgement with state and warnings; get_low_footprint lists component outcomes.",
@@ -978,10 +987,11 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Enable low-footprint mode: pause BootUI recording, irreversibly discard buffered diagnostics, and request GC (a hint the JVM may ignore).",
-      "description": "Enable low-footprint mode: pause BootUI recording, irreversibly discard buffered diagnostics, and request GC (a hint the JVM may ignore). Ask for approval first. Idempotent: enabling again does not clear or request GC again. Returns a compact acknowledgement with offload totals and failures; get_low_footprint lists component outcomes. The Java agent keeps running.",
+      "description": "Enable low-footprint mode: pause BootUI recording, irreversibly discard buffered diagnostics, and request GC (a hint the JVM may ignore). Ask for approval first. Idempotent: enabling again does not clear or request GC again. Returns a compact acknowledgement with offload totals and failures; get_low_footprint lists component outcomes. An active Java agent keeps running.",
       "example": "bootui low-footprint enable"
     },
     {
@@ -993,7 +1003,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Read low-footprint mode without changing recording: active, sinceEpochMillis, agentAttached, components with suspension outcomes, and warnings.",
       "description": "Read low-footprint mode without changing recording: active, sinceEpochMillis, agentAttached, components with suspension outcomes, and warnings. The Java agent is not paused.",
@@ -1038,7 +1049,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Analyze the live JVM heap with a value-free class histogram (HotSpot GC.class_histogram, which requests a garbage collection) and return the Heap Dump report: top classes by instance count and shallow size, never object values.",
       "description": "Analyze the live JVM heap with a value-free class histogram (HotSpot GC.class_histogram, which requests a garbage collection) and return the Heap Dump report: top classes by instance count and shallow size, never object values. It reads the running heap, not a dump file, so it works with no captured dump (dumpCount 0) and reports capture.status ANALYZED. It never writes, captures, downloads, or deletes a heap dump.",
@@ -1053,7 +1065,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Return passive heap-dump status, file metadata, and any already-cached analysis.",
       "description": "Return passive heap-dump status, file metadata, and any already-cached analysis. This does not capture, analyze, download, or delete a heap dump.",
@@ -1068,10 +1081,11 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
-      "summary": "Return a passive snapshot of current JVM heap, non-heap, and per-memory-pool usage without requesting GC or a class histogram.",
-      "description": "Return a passive snapshot of current JVM heap, non-heap, and per-memory-pool usage without requesting GC or a class histogram. Sizing recommendations come from get_jvm_tuning; garbage collection and class-loading meters from get_metrics; threads from get_threads.",
+      "summary": "Return current heap, non-heap and per-pool memory usage without requesting GC or a class histogram.",
+      "description": "Standalone: Return current heap, non-heap and per-pool memory usage without requesting GC or a class histogram. Use get_jvm_tuning for sizing recommendations and get_threads for thread states. Spring Boot and Quarkus: Return a passive snapshot of current JVM heap, non-heap, and per-memory-pool usage without requesting GC or a class histogram. Sizing recommendations come from get_jvm_tuning; garbage collection and class-loading meters from get_metrics; threads from get_threads.",
       "example": "bootui memory live"
     },
     {
@@ -1083,7 +1097,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Return the last completed Memory advisor report without triggering a class histogram or full GC.",
       "description": "Return the last completed Memory advisor report without triggering a class histogram or full GC. Use this cached evidence before deciding whether an active memory_scan is necessary. sampleViolations are bounded previews (up to 10), not the full violationCount. Use violationDetails.scanId with get_memory_rule_violations to page cached retained details without scanning again. Check truncated for missing details, including retention overflow; a terminal page does not guarantee completeness when truncated. Verify each finding before changing code.",
@@ -1098,7 +1113,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Actively analyze JVM memory and return prioritized findings.",
       "description": "Actively analyze JVM memory and return prioritized findings. Uses bootui.memory.include-histogram (default true): the histogram requests full GC and may pause the JVM; false skips histogram-dependent checks without requesting GC. scan.includeHistogram records the selected mode. Run only when memory evidence is needed. It answers with a compact summary, not the report: scan, findingsFound, severityCounts, at most 10 topFindings (id, title, severity, count), most severe first, moreFindings counting the findings left out, evidence and violationDetails.scanId. Read the cached report with get_memory_report and page a rule's retained violations with get_memory_rule_violations, without scanning again.",
@@ -1113,7 +1129,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Read one page of retained violations for the exact rule id from get_memory_report and that cached report's violationDetails.scanId.",
       "description": "Read one page of retained violations for the exact rule id from get_memory_report and that cached report's violationDetails.scanId. This never starts a scan. Default offset 0 and limit 100; limit is capped at min(1000, transport max-results). Advance by page.returned while page.hasMore; page.total and page.matched count retained entries, not violationCount. If truncated, retention overflow or unavailable upstream details prevent a complete list. Verify each finding before changing code. A refusal is a tool error whose text says why: an unknown rule (not a rule of this advisor), a rule with no findings in that scan (it passed, was skipped, or failed), or a stale or missing scanId, for which reread the cached report rather than start a new scan. On MCP -32003 byte-budget refusal, retry the same scanId and offset with a smaller limit; a refusal is not an empty or completed page. A non-empty locations list aligns index-for-index with violations (a null entry has no location); an empty list means no violation on the page has one. A page's violationCount is the scan's total; where its suppressed list is non-empty, entries marked true were dismissed by the developer and no longer count in the report.",
@@ -1144,10 +1161,11 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
-      "summary": "Return stable application identity and runtime context, including versions, active profiles, and BootUI status.",
-      "description": "Return stable application identity and runtime context, including versions, active profiles, and BootUI status. Use this before interpreting other results. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "summary": "Return the application identity and runtime context.",
+      "description": "Standalone: Return the application identity and runtime context. Check the Plain Java run identity before comparing evidence from different JVM launches. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run. Spring Boot and Quarkus: Return stable application identity and runtime context, including versions, active profiles, and BootUI status. Use this before interpreting other results. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
       "example": "bootui overview"
     },
     {
@@ -1874,7 +1892,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Cancel the finite observation id returned by start_thread_observation.",
       "description": "Cancel the finite observation id returned by start_thread_observation. A native JVM management call already in flight cannot be interrupted; cancellation prevents its publication and future samples. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
@@ -1890,7 +1909,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Explicitly acquire one bounded, masked platform-thread capture for retained analysis.",
       "description": "Explicitly acquire one bounded, masked platform-thread capture for retained analysis. Collection can briefly pause the JVM. No virtual-thread census is implied. Obtain permission for the collection cost. No Java agent is required. Inspect get_thread_analysis using the returned capture id; never infer a complete population or complete lock ownership when quality reports omissions. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
@@ -1905,7 +1925,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Clear retained thread evidence.",
       "description": "Clear retained thread evidence. An active finite observation can collect its remaining samples; use cancel_thread_observation first to stop it. Cleared samples are reported explicitly. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
@@ -1920,7 +1941,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "List retained thread capture metadata without acquiring JVM stacks.",
       "description": "List retained thread capture metadata without acquiring JVM stacks. Captures expire or can be cleared; use capture_thread_snapshot explicitly to collect evidence. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
@@ -1935,7 +1957,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Read finite observation status and bounded comparisons without collecting another sample.",
       "description": "Read finite observation status and bounded comparisons without collecting another sample. id comes from start_thread_observation; omit it for the latest session. CPU is an adjacent counter delta over a measured interval, not a lifetime total or a wall-clock utilization guess. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
@@ -1951,7 +1974,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Explicitly start a finite bounded thread observation using configured sample count and cadence.",
       "description": "Explicitly start a finite bounded thread observation using configured sample count and cadence. This schedules JVM stack acquisitions, not continuous monitoring. Obtain permission for the collection cost. Read get_thread_observation with the returned observation id; repeated sampled stacks do not establish continuous inactivity or a busy loop. While running, poll retained status only: live get_threads, snapshots, and downloads share acquisition and can fail a scheduled sample. Busy or missed samples fail without retrying. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
@@ -1966,7 +1990,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Read retained contention roots, direct/transitive impact, cycles, unresolved waits and exact visible-stack groups.",
       "description": "Read retained contention roots, direct/transitive impact, cycles, unresolved waits and exact visible-stack groups. id is a capture id from capture_thread_snapshot or get_thread_snapshots; omit it for the latest retained capture. An expired explicit id never falls back to fresh evidence. Follow rootBlockers[].observationId and blockedObservationIds with get_thread_detail to inspect both the lock owner and its blocked waiters before proposing a source fix. This tool accepts id only; section page.hasMore or truncated ID lists mean incomplete coverage, not absence of other blockers. A cycle is not automatically a native deadlock and repeated visible stacks are not proof of a hang. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
@@ -1982,7 +2007,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Read one retained thread's masked stack and lock context using its exact capture-scoped observation id from get_thread_analysis, not a live numeric thread id or finite session id.",
       "description": "Read one retained thread's masked stack and lock context using its exact capture-scoped observation id from get_thread_analysis, not a live numeric thread id or finite session id. Inspect thread.stackTrace, lockOwnerId, activity and truncation/ownership flags; locate relevant application frames in source before changing synchronization. No JVM collection occurs and no native lock identity is inferred. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
@@ -1998,7 +2024,8 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
       "summary": "Search the current JVM thread snapshot and return a bounded page of thread states and stack summaries.",
       "description": "Search the current JVM thread snapshot and return a bounded page of thread states and stack summaries. This does not generate or download the raw thread-dump artifact. At most limit (25) threads; page.hasMore means more matched.",
@@ -2099,12 +2126,13 @@
       "stacks": [
         "QUARKUS",
         "SPRING_MVC",
-        "SPRING_WEBFLUX"
+        "SPRING_WEBFLUX",
+        "STANDALONE"
       ],
-      "summary": "Return the Dependencies advisor's cached vulnerability report, or the local dependency inventory before the first scan, without contacting the configured vulnerability provider or any other network service.",
-      "description": "Return the Dependencies advisor's cached vulnerability report, or the local dependency inventory before the first scan, without contacting the configured vulnerability provider or any other network service. Inspect `scan.status`, `scan.message`, `coverage` and `scan.packagesSkipped` before interpreting absent findings. Partial results retain available evidence; UNKNOWN severity is not zero risk. Coverage describes the inventory provider's accounting, not shaded-library discovery or exploitability. With the BootUI agent, `runtimeReach` says whether a dependency's classes, or a class its advisory names, loaded in this JVM: a prioritization hint that never changes severity, and NOT_LOADED means not loaded yet, not unreachable. Advisory triage records a developer decision, not a fix: CONFIRMED stays active; ACCEPTED_RISK is not resolved and projects to VEX exploitable with will_not_fix. Decisions are CycloneDX VEX statements in the project's VEX file; legacy DISMISSED has no inferred VEX state. Local licence evidence is informational and does not change vulnerability scoring; an empty or incomplete preview is not clearance. Each dependency retains at most one licence entry in this compact view. At most limit (10) dependencies, vulnerable first, matching query (coordinates, severity, licence value, SPDX ID or category, or an advisory id or alias); totals stay whole-report counts and page.matched counts the query hits. Each dependency lists at most 5 advisories, active and most severe first, without details and with at most 3 references and symbols; advisories.omitted and advisories.detailsOmitted count what was left out. Query an exact group:artifact to list all its advisories, or an exact advisory id or alias to read it whole.",
-      "example": "bootui vulnerabilities report --query CRITICAL",
-      "queryHelp": "group:artifact coordinates, a severity, licence value, SPDX ID or category, or an advisory id or alias such as a CVE; an exact group:artifact lists all its advisories, an exact advisory id or alias returns it whole"
+      "summary": "Read the local dependency inventory.",
+      "description": "Standalone: Read the local dependency inventory. This lists Maven and embedded CycloneDX metadata only, without contacting a provider or scanning for vulnerabilities. Filter by coordinates; limit defaults to 10. Missing findings do not mean the dependencies are safe. Spring Boot and Quarkus: Return the Dependencies advisor's cached vulnerability report, or the local dependency inventory before the first scan, without contacting the configured vulnerability provider or any other network service. Inspect `scan.status`, `scan.message`, `coverage` and `scan.packagesSkipped` before interpreting absent findings. Partial results retain available evidence; UNKNOWN severity is not zero risk. Coverage describes the inventory provider's accounting, not shaded-library discovery or exploitability. With the BootUI agent, `runtimeReach` says whether a dependency's classes, or a class its advisory names, loaded in this JVM: a prioritization hint that never changes severity, and NOT_LOADED means not loaded yet, not unreachable. Advisory triage records a developer decision, not a fix: CONFIRMED stays active; ACCEPTED_RISK is not resolved and projects to VEX exploitable with will_not_fix. Decisions are CycloneDX VEX statements in the project's VEX file; legacy DISMISSED has no inferred VEX state. Local licence evidence is informational and does not change vulnerability scoring; an empty or incomplete preview is not clearance. Each dependency retains at most one licence entry in this compact view. At most limit (10) dependencies, vulnerable first, matching query (coordinates, severity, licence value, SPDX ID or category, or an advisory id or alias); totals stay whole-report counts and page.matched counts the query hits. Each dependency lists at most 5 advisories, active and most severe first, without details and with at most 3 references and symbols; advisories.omitted and advisories.detailsOmitted count what was left out. Query an exact group:artifact to list all its advisories, or an exact advisory id or alias to read it whole.",
+      "example": "bootui vulnerabilities report --query org.slf4j:slf4j-api",
+      "queryHelp": "group:artifact coordinates, or a licence value, SPDX ID or category where available. For reports with advisories, filter by severity, advisory id or alias such as a CVE; an exact group:artifact lists all its advisories, an exact advisory id or alias returns it whole"
     },
     {
       "name": "vulnerabilities_scan",

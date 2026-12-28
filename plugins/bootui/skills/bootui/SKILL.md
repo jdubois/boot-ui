@@ -161,6 +161,10 @@ or predates `docs`, say that offline documentation is unavailable and read
 BootUI answers the same questions from one tool registry, under the same per-panel enable and read-only policy. The CLI
 and the MCP server use independent transports; the browser panels show the same data.
 
+**Unreleased:** the latest release has no plain Java runtime adapter. If a source build reports `Plain Java`,
+use `bootui instances` and `bootui --app <instanceId> tools` or MCP `tools/list` to check available diagnostics.
+Do not use `bootui run` or `bootui ci` for this JVM. Dependencies is a local inventory, not a vulnerability scan.
+
 `bootui.mcp.allowlist` can restrict the tools listed by MCP.
 Respect that list. Do not switch to the CLI or HTTP to call an omitted or refused tool.
 

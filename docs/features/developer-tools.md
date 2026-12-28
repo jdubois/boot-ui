@@ -56,6 +56,9 @@ Tools reuse the existing services and captured evidence, with the same masking a
 reads are intentionally compact; see [compact answers](../AI-AGENTS.md#compact-answers-from-scans-and-capture-controls).
 Tools whose backing panel is absent are not advertised, so the live panel is the authoritative catalog for your stack.
 
+**Unreleased:** the latest release has no [plain Java preview](../FRAMEWORK-SUPPORT.md#plain-java-preview).
+For the standalone MCP and CLI subset, see [Every command](../CLI.md#every-command).
+
 The panel also filters the list by the
 [MCP tool allowlist](../AI-AGENTS.md#limit-mcp-tools). Turning the server off and on keeps that restriction.
 
