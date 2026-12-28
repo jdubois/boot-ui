@@ -19,6 +19,9 @@ prevents a claim. Check **Java Agent** for the actual state and sensor readiness
 For an ordinary launch, start with an application that already runs BootUI ([Setup](../SETUP.md)).
 The [Java Agent](../features/java-agent.md) reference covers every sensor, state, and property.
 
+**Unreleased:** the latest release does not support [starting a plain Java console](standalone.md#start-without-changing-the-application)
+from the agent. That launch uses separate companion JARs and does not arm sensors.
+
 ## 1. Get the agent jar
 
 The agent must match your application's BootUI version. For the latest release and the default local Maven repository,

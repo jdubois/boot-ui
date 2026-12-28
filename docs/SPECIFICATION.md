@@ -37,6 +37,8 @@ claim that any selected release contains this adapter. Verify that release's art
 The `bootui-standalone` library requires an explicit [development entry point](setup/standalone.md) on JDK 17+
 and `bootui.enabled=true` or `ON`. Without both, it starts no listener and writes no lease. An active console
 binds only to `127.0.0.1`, on an assigned port by default. It rejects remote access and proxy trust settings.
+The [agent alternative](setup/standalone.md#start-without-changing-the-application) accepts only explicit
+premain opt-in with version-matched companions, never `agentmain`. It makes no instrumentation claim.
 The standalone listener serves the shared shell and reports `platform: "standalone"` in `/panels`.
 The ordered catalog includes Scorecard, `memory`, `live-memory`, `jvm-tuning`, `heap-dump`, `threads`, `config`,
 `architecture`, `vulnerabilities`, `java-agent`, `mcp-server` and `cli` when supported. Missing capabilities have an explicit reason.

@@ -37,6 +37,9 @@ public final class BootUiAgent {
         // console line, read at startup, also says what the agent does until then.
         AgentBridge.message(attached);
         System.err.println("[BootUI agent] " + attached + "; dormant until BootUI claims it");
+        if (premain && arguments != null && arguments.startsWith("standalone=")) {
+            StandaloneBootstrap.start(arguments.substring("standalone=".length()), version);
+        }
     }
 
     /** The test hook from the test variant of the jar; the published jar has none. */

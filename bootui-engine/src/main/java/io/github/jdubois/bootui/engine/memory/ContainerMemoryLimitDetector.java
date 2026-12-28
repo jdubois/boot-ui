@@ -1,7 +1,6 @@
 package io.github.jdubois.bootui.engine.memory;
 
 import java.io.IOException;
-import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -12,7 +11,6 @@ import java.util.OptionalLong;
 
 final class ContainerMemoryLimitDetector {
 
-    private static final Logger log = System.getLogger(ContainerMemoryLimitDetector.class.getName());
     private static final long CGROUP_V1_UNLIMITED_SENTINEL_FLOOR = Long.MAX_VALUE / 2;
     private static final Path SELF_CGROUP_FILE = Path.of("/proc/self/cgroup");
     private static final Path SELF_MOUNTINFO_FILE = Path.of("/proc/self/mountinfo");
@@ -193,7 +191,8 @@ final class ContainerMemoryLimitDetector {
                     }
                 }
             } catch (IOException ex) {
-                log.log(Level.DEBUG, "Could not read cgroup memory events from " + file, ex);
+                System.getLogger(ContainerMemoryLimitDetector.class.getName())
+                        .log(Level.DEBUG, "Could not read cgroup memory events from " + file, ex);
             }
             high = mergeEventCounter(high, fileHigh, firstFile);
             max = mergeEventCounter(max, fileMax, firstFile);
@@ -226,7 +225,8 @@ final class ContainerMemoryLimitDetector {
         try {
             return parseLimit(Files.readString(file));
         } catch (IOException ex) {
-            log.log(Level.DEBUG, "Could not read cgroup memory value from " + file, ex);
+            System.getLogger(ContainerMemoryLimitDetector.class.getName())
+                    .log(Level.DEBUG, "Could not read cgroup memory value from " + file, ex);
             return OptionalLong.empty();
         }
     }
@@ -238,7 +238,8 @@ final class ContainerMemoryLimitDetector {
         try {
             return parseNonNegative(Files.readString(file));
         } catch (IOException ex) {
-            log.log(Level.DEBUG, "Could not read cgroup memory value from " + file, ex);
+            System.getLogger(ContainerMemoryLimitDetector.class.getName())
+                    .log(Level.DEBUG, "Could not read cgroup memory value from " + file, ex);
             return OptionalLong.empty();
         }
     }
@@ -255,7 +256,8 @@ final class ContainerMemoryLimitDetector {
                 }
             }
         } catch (IOException ex) {
-            log.log(Level.DEBUG, "Could not read cgroup memory statistics from " + file, ex);
+            System.getLogger(ContainerMemoryLimitDetector.class.getName())
+                    .log(Level.DEBUG, "Could not read cgroup memory statistics from " + file, ex);
         }
         return OptionalLong.empty();
     }
@@ -272,7 +274,8 @@ final class ContainerMemoryLimitDetector {
             }
             return OptionalLong.of(parsed);
         } catch (NumberFormatException ex) {
-            log.log(Level.DEBUG, "Could not parse cgroup memory limit '" + value + "'", ex);
+            System.getLogger(ContainerMemoryLimitDetector.class.getName())
+                    .log(Level.DEBUG, "Could not parse cgroup memory limit '" + value + "'", ex);
             return OptionalLong.empty();
         }
     }
@@ -286,7 +289,8 @@ final class ContainerMemoryLimitDetector {
             long parsed = Long.parseLong(value);
             return parsed >= 0 ? OptionalLong.of(parsed) : OptionalLong.empty();
         } catch (NumberFormatException ex) {
-            log.log(Level.DEBUG, "Could not parse cgroup memory value '" + value + "'", ex);
+            System.getLogger(ContainerMemoryLimitDetector.class.getName())
+                    .log(Level.DEBUG, "Could not parse cgroup memory value '" + value + "'", ex);
             return OptionalLong.empty();
         }
     }
@@ -345,7 +349,8 @@ final class ContainerMemoryLimitDetector {
         } catch (NoSuchFileException ex) {
             return List.of();
         } catch (IOException ex) {
-            log.log(Level.DEBUG, "Could not resolve the process cgroup memory paths", ex);
+            System.getLogger(ContainerMemoryLimitDetector.class.getName())
+                    .log(Level.DEBUG, "Could not resolve the process cgroup memory paths", ex);
         }
         return List.copyOf(files);
     }

@@ -37,7 +37,6 @@ import java.util.function.Supplier;
  * shares the live reader's fail-fast gate. There is no worker until an observation is requested.
  */
 public final class ThreadAnalysisService implements MemoryOffloadable, LowFootprintSuspendable, AutoCloseable {
-    private static final System.Logger LOG = System.getLogger(ThreadAnalysisService.class.getName());
     private static final String COMPONENT_ID = "thread-analysis";
     private static final Set<String> STATES =
             Set.of("NEW", "RUNNABLE", "BLOCKED", "WAITING", "TIMED_WAITING", "TERMINATED", "UNKNOWN");
@@ -287,7 +286,8 @@ public final class ThreadAnalysisService implements MemoryOffloadable, LowFootpr
             scheduler = schedulerFactory.get();
             schedule(observation, 0);
         } catch (RuntimeException ex) {
-            LOG.log(System.Logger.Level.DEBUG, "Could not schedule thread observation", ex);
+            System.getLogger(ThreadAnalysisService.class.getName())
+                    .log(System.Logger.Level.DEBUG, "Could not schedule thread observation", ex);
             stopObservation("FAILED", "Thread observation could not be scheduled.");
             throw failure(503, "Thread observation could not be scheduled.");
         }
@@ -357,7 +357,8 @@ public final class ThreadAnalysisService implements MemoryOffloadable, LowFootpr
             throw ex;
         } catch (RuntimeException ex) {
             releaseClaim(claim);
-            LOG.log(System.Logger.Level.DEBUG, "Explicit thread capture failed", ex);
+            System.getLogger(ThreadAnalysisService.class.getName())
+                    .log(System.Logger.Level.DEBUG, "Explicit thread capture failed", ex);
             throw failure(503, "Thread information could not be captured.");
         }
         synchronized (this) {
@@ -494,7 +495,8 @@ public final class ThreadAnalysisService implements MemoryOffloadable, LowFootpr
                 }
             }
         } catch (RuntimeException ex) {
-            LOG.log(System.Logger.Level.DEBUG, "Thread observation failed", ex);
+            System.getLogger(ThreadAnalysisService.class.getName())
+                    .log(System.Logger.Level.DEBUG, "Thread observation failed", ex);
             synchronized (this) {
                 if (session.running()) {
                     stopObservation("FAILED", "Thread observation failed.");
@@ -523,7 +525,8 @@ public final class ThreadAnalysisService implements MemoryOffloadable, LowFootpr
                     try {
                         schedule(session, delay);
                     } catch (RuntimeException ex) {
-                        LOG.log(System.Logger.Level.DEBUG, "Could not schedule next thread sample", ex);
+                        System.getLogger(ThreadAnalysisService.class.getName())
+                                .log(System.Logger.Level.DEBUG, "Could not schedule next thread sample", ex);
                         stopObservation("FAILED", "The next thread sample could not be scheduled.");
                     }
                 }

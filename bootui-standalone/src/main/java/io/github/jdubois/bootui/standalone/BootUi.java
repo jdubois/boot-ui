@@ -82,7 +82,10 @@ public final class BootUi implements AutoCloseable {
             startDispatcher(server);
             lease.publish(settings, handler, baseUrl);
             if (settings.showBanner()) {
-                System.getLogger(BootUi.class.getName()).log(System.Logger.Level.INFO, "BootUI is available at " + url);
+                String banner = "BootUI is available at " + url;
+                // Premain must not initialize the host's logging formatter or its default time zone.
+                if (StandaloneSettings.isolated()) System.err.println("[BootUI agent] " + banner);
+                else System.getLogger(BootUi.class.getName()).log(System.Logger.Level.INFO, banner);
             }
             active = new BootUi(server, workers, handler, url, lease);
             started = true;

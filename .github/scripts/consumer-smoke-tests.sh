@@ -671,6 +671,11 @@ consumer_mvn -q -f "$STANDALONE_SMOKE_DIR/pom.xml" compile "${DEPENDENCY_PLUGIN}
   unset BOOTUI_ENABLED BOOTUI_INSTANCES_DIR
   java -cp 'target/classes:lib/*' example.PlainJava disabled
   java -Dbootui.enabled=true -cp 'target/classes:lib/*' example.PlainJava "$CLI_ALL_JAR"
+  javac -d host "$REPOSITORY_ROOT/.github/scripts/fixtures/standalone/example/AgentHost.java"
+  java -Dbootui.enabled=true -Dbootui.allow-non-localhost=true \
+    "-javaagent:$AGENT_JAR=standalone=$STANDALONE_SMOKE_DIR/lib" -cp host example.AgentHost refused
+  java -Dbootui.enabled=true -Dbootui.standalone.base-package=example \
+    "-javaagent:$AGENT_JAR=standalone=$STANDALONE_SMOKE_DIR/lib" -cp host example.AgentHost "$CLI_ALL_JAR"
   if compgen -G "$BOOTUI_HOME/instances/*.json" >/dev/null; then
     echo "::error::Plain Java left a discovery lease after close."
     exit 1

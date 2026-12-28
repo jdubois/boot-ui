@@ -46,7 +46,6 @@ public class ThreadDumpService {
     private final SingleFlightAction acquisition = new SingleFlightAction();
     private final LongSupplier wallClock;
     private final LongSupplier nanoClock;
-    private static final System.Logger LOG = System.getLogger(ThreadDumpService.class.getName());
 
     public ThreadDumpService(ExposurePolicy exposure) {
         this(ManagementFactory.getThreadMXBean(), exposure);
@@ -99,7 +98,8 @@ public class ThreadDumpService {
         } catch (ThreadAnalysisException ex) {
             return ThreadDumpReport.unavailable(ex.getMessage());
         } catch (RuntimeException ex) {
-            LOG.log(System.Logger.Level.DEBUG, "Thread information could not be read", ex);
+            System.getLogger(ThreadDumpService.class.getName())
+                    .log(System.Logger.Level.DEBUG, "Thread information could not be read", ex);
             return ThreadDumpReport.unavailable("Thread information could not be read.");
         }
 
@@ -149,7 +149,8 @@ public class ThreadDumpService {
         } catch (ActionBusyException ex) {
             throw ex;
         } catch (RuntimeException ex) {
-            LOG.log(System.Logger.Level.DEBUG, "Thread dump could not be read", ex);
+            System.getLogger(ThreadDumpService.class.getName())
+                    .log(System.Logger.Level.DEBUG, "Thread dump could not be read", ex);
             return null;
         }
         StringBuilder builder = new StringBuilder();

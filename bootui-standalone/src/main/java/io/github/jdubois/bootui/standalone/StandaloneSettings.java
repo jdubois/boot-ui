@@ -162,7 +162,14 @@ record StandaloneSettings(
         return true;
     }
 
+    static boolean isolated() {
+        return "bootui-standalone".equals(BootUi.class.getClassLoader().getName());
+    }
+
     private static String architectureUnavailable(String basePackage) {
+        // The agent's platform-parent loader cannot resolve application-only dependency bytecode.
+        if (isolated())
+            return "Architecture requires BootUi.start() on the application classpath, not the isolated agent launch.";
         if (basePackage.isEmpty()) return "Set bootui.standalone.base-package to the application's Java package.";
         try {
             Class.forName("com.tngtech.archunit.core.importer.ClassFileImporter", false, BootUi.class.getClassLoader());

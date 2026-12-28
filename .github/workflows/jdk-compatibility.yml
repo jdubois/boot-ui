@@ -126,6 +126,21 @@ jobs:
         # Java 17 runs them in build.yml's agent-integration-tests job.
         run: ./mvnw -B -ntp -pl bootui-agent-bridge,bootui-agent -am verify
 
+      - name: Launch the standalone console from the packaged agent
+        if: needs.changes.outputs.agent == 'true'
+        run: |
+          set -euo pipefail
+          ./mvnw -B -ntp -pl bootui-standalone -am -DskipTests install
+          version=$(./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version | tail -n 1)
+          companions="$RUNNER_TEMP/standalone-libs"
+          ./mvnw -B -ntp -pl bootui-standalone dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory="$companions"
+          cp "bootui-standalone/target/bootui-standalone-$version.jar" "$companions/"
+          javac -d "$RUNNER_TEMP/host" .github/scripts/fixtures/standalone/example/AgentHost.java
+          export BOOTUI_HOME="$RUNNER_TEMP/standalone-home" BOOTUI_NO_UPDATE_CHECK=1
+          java -Dbootui.enabled=true -Dbootui.standalone.base-package=example \
+            "-javaagent:bootui-agent/target/bootui-agent-$version.jar=standalone=$companions" \
+            -cp "$RUNNER_TEMP/host" example.AgentHost "bootui-cli/target/bootui-cli-$version-all.jar"
+
       # The park hook's measured cost (BlockingBehaviorsIT): Failsafe keeps the test's output in a file, so show it here.
       - name: Publish the park-hook benchmark
         if: ${{ !cancelled() && needs.changes.outputs.agent == 'true' }}

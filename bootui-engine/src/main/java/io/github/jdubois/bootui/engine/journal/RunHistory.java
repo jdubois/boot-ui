@@ -35,8 +35,6 @@ public final class RunHistory {
 
     static final String QUARKUS_RELOADABLE_LOADER_NAME = "Quarkus Runtime ClassLoader";
 
-    private static final Logger log = Logger.getLogger(RunHistory.class.getName());
-
     private static final RunHistory SHARED =
             new RunHistory(MAX_RUNS, MAX_SUMMARY_BYTES, reloadableReason(RunHistory.class.getClassLoader()));
 
@@ -71,11 +69,12 @@ public final class RunHistory {
         try {
             encoded = RunSummaryCodec.encode(summary, maxSummaryBytes);
         } catch (RuntimeException ex) {
-            log.log(
-                    Level.WARNING,
-                    "BootUI could not keep the summary of run "
-                            + summary.header().runId(),
-                    ex);
+            Logger.getLogger(RunHistory.class.getName())
+                    .log(
+                            Level.WARNING,
+                            "BootUI could not keep the summary of run "
+                                    + summary.header().runId(),
+                            ex);
             return;
         }
         synchronized (runs) {
@@ -150,7 +149,7 @@ public final class RunHistory {
                 baselineNote = read.ignoredReason();
                 configuredBaselineMissing = read.ignoredReason() == null;
                 if (read.ignoredReason() != null) {
-                    log.info(read.ignoredReason());
+                    Logger.getLogger(RunHistory.class.getName()).info(read.ignoredReason());
                 }
             }
         }

@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -16,6 +17,7 @@ import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** The launcher, the layout, and dormancy, in forked JVMs against the packaged jar (PLAN-v2 D33, M5-1). */
 class AgentLauncherIT {
@@ -126,6 +128,47 @@ class AgentLauncherIT {
                 .contains("claim=null")
                 .contains("installer=null");
         assertThat(output.value("LOADERS")).isEqualTo("bootstrap,bootstrap");
+    }
+
+    @Test
+    void standaloneNeedsBothAnExplicitRequestAndAnEnabledConsoleAndNeverStopsTheHost() throws Exception {
+        String agent = ChildJvm.javaAgent(ChildJvm.AGENT);
+        String request = agent + "=standalone="
+                + ChildJvm.WORK.resolve("missing-companions").toAbsolutePath();
+        var ordinary = ChildJvm.run(List.of(agent, "-Dbootui.enabled=true"), "status");
+        assertThat(ordinary.text()).doesNotContain("Standalone console", "BootUI is available at");
+        for (var flags : List.of(
+                List.of(request, "-Dbootui.enabled=AUTO"),
+                List.of(request, "-Dbootui.enabled=true", "-Dbootui.agent.enabled=false"))) {
+            var off = ChildJvm.run(flags, "status");
+            assertThat(off.exitCode()).isZero();
+            assertThat(off.text()).contains("Standalone console disabled").doesNotContain("missing-companions");
+        }
+        var missing = ChildJvm.run(List.of(request, "-Dbootui.enabled=true", "-Dbootui.agent.enabled=true"), "status");
+        assertThat(missing.exitCode()).isZero();
+        assertThat(missing.text()).contains("Standalone console unavailable").doesNotContain("missing-companions");
+        assertThat(missing.value("STATUS")).contains("attached=true", "claim=null", "installer=null");
+    }
+
+    @Test
+    void standaloneChecksEmbeddedVersionsAndRejectsManifestClasspathExpansion(@TempDir Path directory)
+            throws Exception {
+        var companion = directory.resolve("bootui-standalone-1.jar");
+        var manifest = new Manifest();
+        manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
+        try (var jar = new JarOutputStream(Files.newOutputStream(companion), manifest)) {
+            jar.putNextEntry(new JarEntry("META-INF/maven/com.julien-dubois.bootui/bootui-standalone/pom.properties"));
+            jar.write("groupId=com.julien-dubois.bootui\nartifactId=bootui-standalone\nversion=2\n"
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        assertThatThrownBy(() -> StandaloneBootstrap.companions(directory.toString(), "1"))
+                .hasMessageContaining("Mismatched");
+        manifest.getMainAttributes().putValue("Class-Path", "other.jar");
+        try (var jar = new JarOutputStream(Files.newOutputStream(companion), manifest)) {
+            jar.finish();
+        }
+        assertThatThrownBy(() -> StandaloneBootstrap.companions(directory.toString(), "1"))
+                .hasMessageContaining("extend the classpath");
     }
 
     @Test

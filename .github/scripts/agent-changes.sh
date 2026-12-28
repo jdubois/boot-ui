@@ -16,6 +16,7 @@ set -euo pipefail
 # agent ITs, the build (dependency versions such as Byte Buddy's), and these workflows.
 pattern='^('
 pattern+='bootui-agent-bridge/|bootui-agent/'
+pattern+='|bootui-standalone/(pom\.xml$|src/main/)|\.github/scripts/fixtures/standalone/example/AgentHost\.java$'
 pattern+='|bootui-engine/src/main/java/io/github/jdubois/bootui/engine/(javaagent|codepaths|inventory|sideeffects|correlation)/'
 # The journal records and summarizes agent evidence (the run summary's side effects, async hand-offs, the work-end
 # capture), the runtime model diffs it, and Insights reads it (change impact, run comparison, work after response), so

@@ -58,8 +58,6 @@ public final class CycloneDxVexFile {
 
     static final long MAX_BYTES = 4L * 1024 * 1024;
 
-    private static final System.Logger LOG = System.getLogger(CycloneDxVexFile.class.getName());
-
     private static final String PURL_PREFIX = "pkg:maven/";
 
     private final Path file;
@@ -85,7 +83,7 @@ public final class CycloneDxVexFile {
         } catch (Unreadable e) {
             if (!e.getMessage().equals(lastWarning)) {
                 lastWarning = e.getMessage();
-                LOG.log(System.Logger.Level.WARNING, e.getMessage());
+                System.getLogger(CycloneDxVexFile.class.getName()).log(System.Logger.Level.WARNING, e.getMessage());
             }
             return Map.of();
         }

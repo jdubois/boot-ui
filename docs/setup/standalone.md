@@ -74,6 +74,31 @@ Only one console can run per class loader. A second start or a busy fixed port f
 reusing another listener. Never expose the port through a proxy. Plain Java has no production-profile
 check: keep this entry point out of production, native images and AOT-cached launches.
 
+## Start without changing the application
+
+**Unreleased:** the latest release cannot start a console from the Java agent. For a trusted local
+development launch, build `bootui-agent` from the same checkout. Prepare a separate directory with
+the companion JARs, then pass its absolute path to `-javaagent`:
+
+```bash
+# From the BootUI checkout, after setting VERSION to the checkout's version
+./mvnw -B -ntp -pl bootui-agent,bootui-standalone -am install
+./mvnw -B -ntp -pl bootui-standalone dependency:copy-dependencies \
+  -DincludeScope=runtime -DoutputDirectory="$PWD/bootui-standalone/target/companions"
+cp "bootui-standalone/target/bootui-standalone-$VERSION.jar" bootui-standalone/target/companions/
+java -Dbootui.enabled=true \
+  "-javaagent:$PWD/bootui-agent/target/bootui-agent-$VERSION.jar=standalone=$PWD/bootui-standalone/target/companions" \
+  -jar /path/to/application.jar
+```
+
+Use a fresh, trusted directory. The agent checks BootUI versions and loads the companions separately
+from your application. It downloads nothing. A missing or mismatched companion leaves the application
+running without a console. Architecture is unavailable because the isolated loader cannot resolve all
+application classes. The agent stays dormant: this does not turn on sensors. Do not combine this
+launch with `BootUi.start()` or a framework adapter. Attaching to an already running JVM does not start a console.
+For a modular launch, add `--add-modules jdk.httpserver`. Set any `sun.net.httpserver.*` JVM options before
+launch: the agent starts the JDK HTTP server before `main`.
+
 ## Inspect the running JVM
 
 Run `bootui instances`, then `bootui --app <instanceId> threads --limit 10`. CLI access and discovery

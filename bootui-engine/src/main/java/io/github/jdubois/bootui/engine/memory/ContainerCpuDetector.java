@@ -1,7 +1,6 @@
 package io.github.jdubois.bootui.engine.memory;
 
 import java.io.IOException;
-import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -20,7 +19,6 @@ import java.util.OptionalLong;
  */
 public final class ContainerCpuDetector {
 
-    private static final Logger log = System.getLogger(ContainerCpuDetector.class.getName());
     private static final Path SELF_CGROUP_FILE = Path.of("/proc/self/cgroup");
     private static final Path SELF_MOUNTINFO_FILE = Path.of("/proc/self/mountinfo");
     private static final Path ROOT_CGROUP_DIR = Path.of("/sys/fs/cgroup");
@@ -90,7 +88,8 @@ public final class ContainerCpuDetector {
         try {
             return parseCpuMax(Files.readString(cpuMaxFile));
         } catch (IOException ex) {
-            log.log(Level.DEBUG, "Could not read cgroup cpu.max from " + cpuMaxFile, ex);
+            System.getLogger(ContainerCpuDetector.class.getName())
+                    .log(Level.DEBUG, "Could not read cgroup cpu.max from " + cpuMaxFile, ex);
             return OptionalDouble.empty();
         }
     }
@@ -110,7 +109,8 @@ public final class ContainerCpuDetector {
             double cores = (double) quota / (double) period;
             return Double.isFinite(cores) && cores > 0.0 ? OptionalDouble.of(cores) : OptionalDouble.empty();
         } catch (NumberFormatException ex) {
-            log.log(Level.DEBUG, "Could not parse cgroup cpu.max '" + trimmed + "'", ex);
+            System.getLogger(ContainerCpuDetector.class.getName())
+                    .log(Level.DEBUG, "Could not parse cgroup cpu.max '" + trimmed + "'", ex);
             return OptionalDouble.empty();
         }
     }
@@ -141,7 +141,8 @@ public final class ContainerCpuDetector {
                 }
             }
         } catch (IOException ex) {
-            log.log(Level.DEBUG, "Could not read cgroup cpu.stat from " + cpuStatFile, ex);
+            System.getLogger(ContainerCpuDetector.class.getName())
+                    .log(Level.DEBUG, "Could not read cgroup cpu.stat from " + cpuStatFile, ex);
             return CpuStat.EMPTY;
         }
         return new CpuStat(periods, throttled, throttledUsec);
@@ -207,7 +208,8 @@ public final class ContainerCpuDetector {
         } catch (NoSuchFileException ex) {
             return List.of();
         } catch (IOException ex) {
-            log.log(Level.DEBUG, "Could not resolve cgroup v2 CPU paths", ex);
+            System.getLogger(ContainerCpuDetector.class.getName())
+                    .log(Level.DEBUG, "Could not resolve cgroup v2 CPU paths", ex);
         }
         return List.of();
     }
