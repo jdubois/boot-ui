@@ -128,10 +128,11 @@ fi
 
 if command -v curl >/dev/null 2>&1; then
   fetch() { curl -fsSL --retry 2 "$1" -o "$2"; }
-  fetch_stdout() { curl -fsSL --retry 2 "$1"; }
+  # With --retry, macOS curl can exit 0 on a missing checksum (HTTP 404).
+  fetch_checksum() { curl -fsSL "$1"; }
 elif command -v wget >/dev/null 2>&1; then
   fetch() { wget -qO "$2" "$1"; }
-  fetch_stdout() { wget -qO- "$1"; }
+  fetch_checksum() { wget -qO- "$1"; }
 else
   die "neither curl nor wget is available, so nothing can be downloaded."
 fi
@@ -140,7 +141,7 @@ fi
 
 if [ -z "$version" ]; then
   say "Asking Maven Central for the newest BootUI CLI release..."
-  metadata="$(fetch_stdout "$repo/$GROUP_PATH/$ARTIFACT/maven-metadata.xml")" ||
+  metadata="$(fetch "$repo/$GROUP_PATH/$ARTIFACT/maven-metadata.xml" -)" ||
     die "could not read the repository metadata at
   $repo/$GROUP_PATH/$ARTIFACT/maven-metadata.xml
   Check your network, or pass --version."
@@ -196,7 +197,7 @@ lower() {
 
 verified=no
 for algo in 512 256 1; do
-  published="$(fetch_stdout "$jar_url.sha$algo" 2>/dev/null)" || continue
+  published="$(fetch_checksum "$jar_url.sha$algo" 2>/dev/null)" || continue
   # A Maven checksum file holds a bare digest, sometimes followed by a file name.
   expected="$(printf '%s\n' "$published" | awk 'NR==1{print $1}' | tr -d '\015' | lower)"
   case "$algo" in
@@ -330,6 +331,6 @@ case ":${PATH:-}:" in
 esac
 
 say ""
-say "Done. Try it against a running application:"
+say "From your trusted app directory, check the launch options:"
 say ""
-say "    bootui --url http://localhost:8080 tools"
+say "    bootui run --help"

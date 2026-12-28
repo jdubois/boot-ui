@@ -84,7 +84,9 @@ test('launch quickstart appears on the homepage only with a supporting release',
   await expect(start.getByText(/install\.ps1/)).toBeHidden()
   const prompt = start.locator('.run-prompt')
   await expect(prompt).toContainText('https://www.julien-dubois.com/boot-ui/llms.txt')
+  await expect(prompt).toContainText('install it if missing')
   await expect(prompt).toContainText('bootui run')
+  await expect(start.getByText(/The CLI stays installed/)).toBeVisible()
   await copy.press('Enter')
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('copied')?.trim())).toBe(await prompt.innerText())
   await expect(start.getByRole('status')).toContainText('Copied')
@@ -102,7 +104,10 @@ test('launch quickstart appears on the homepage only with a supporting release',
   await expect(start.locator('details').getByText('--no-mcp')).toBeVisible()
   const guide = await request.get('/llms.txt')
   expect(guide.ok()).toBe(true)
-  expect(await guide.text()).toContain('bootui run --help')
+  const instructions = await guide.text()
+  expect(instructions).toContain('bootui run --help')
+  expect(instructions).toContain('run.instanceId')
+  expect(instructions).toContain('Ctrl+C')
 })
 
 test('setup keeps the launch prompt readable when clipboard access is denied', async ({page}) => {
@@ -111,7 +116,10 @@ test('setup keeps the launch prompt readable when clipboard access is denied', a
   const start = page.locator('.run-start.ready')
   await start.getByRole('button', {name: 'Copy prompt'}).click()
   await expect(start.getByRole('status')).toContainText('copy it manually')
-  await expect(start.locator('.run-prompt')).toBeVisible()
+  const prompt = start.locator('.run-prompt')
+  await expect(prompt).toBeVisible()
+  await expect(prompt).toContainText('without editing project files')
+  await expect(start.getByText(/The CLI stays installed/)).toBeVisible()
 })
 
 test('homepage quickstart and reference sections share the hero and video edges', async ({page}) => {

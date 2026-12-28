@@ -15,6 +15,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **CLI installation on macOS.** The installer now checks SHA-256 when Maven Central has no SHA-512 file instead of
+  reporting a malformed checksum.
 - **Pentesting coverage.** Reports and docs distinguish passive hygiene checks from active Glass-Box probing
   ([#1973](https://github.com/jdubois/boot-ui/issues/1973)).
 
