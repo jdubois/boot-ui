@@ -15,7 +15,7 @@
     "format:check": "prettier --config ../../prettier.config.cjs --ignore-path ../../.prettierignore --check ."
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "prettier": "3.10.3"
   }
 }
