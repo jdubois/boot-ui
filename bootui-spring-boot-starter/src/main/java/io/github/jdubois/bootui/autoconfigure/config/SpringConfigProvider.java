@@ -71,6 +71,16 @@ public final class SpringConfigProvider implements ConfigProvider {
     }
 
     @Override
+    public String resolvedValue(String name) {
+        try {
+            return environment.getProperty(name);
+        } catch (RuntimeException ex) {
+            // A placeholder that does not resolve, or a value that does not convert to text.
+            return null;
+        }
+    }
+
+    @Override
     public String overrideSourceName() {
         return BootUiOverridesPropertySource.NAME;
     }

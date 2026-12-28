@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.sample;
 
 import io.github.jdubois.bootui.autoconfigure.journal.LogbackThreadLocalHolders;
+import io.github.jdubois.bootui.autoconfigure.journal.RuntimeJournalLogAppender;
 import io.github.jdubois.bootui.core.dto.SideEffectsSensorDto;
 import io.github.jdubois.bootui.core.dto.SideEffectsSensorReport;
 import io.github.jdubois.bootui.engine.javaagent.AgentBridgeAccess;
@@ -67,18 +68,21 @@ public final class ThreadLocalLoggingScenario {
                 require(before.limitations().stream().noneMatch(line -> line.contains(GUARD)), "guard was unresolved");
                 System.out.println("BEFORE: first console log plus tenant set(null) produced an unresolved leftover");
             } else {
+                RuntimeJournalLogAppender journal = RuntimeJournalLogAppender.install(event -> true);
                 LogbackThreadLocalHolders holders = LogbackThreadLocalHolders.install();
                 require(holders != null, "native Logback holder adapter installed");
                 try {
                     firstLogOnFreshWorker(context);
+                    // Counted twice: the console appender's guard and the journal appender's.
                     SideEffectsSensorReport after = await(
                             service,
                             report -> report.rows().isEmpty()
-                                    && report.limitations().stream().anyMatch(line -> line.contains(GUARD)));
+                                    && report.limitations().stream().anyMatch(line -> line.contains(GUARD + " 2")));
                     require(after.rows().isEmpty(), "tenant nulled; framework guard excluded, not hidden as unknown");
                     System.out.println("AFTER: no nulled-request row; exact Logback guard exclusion counted");
                 } finally {
                     holders.destroy();
+                    journal.destroy();
                 }
             }
         } finally {

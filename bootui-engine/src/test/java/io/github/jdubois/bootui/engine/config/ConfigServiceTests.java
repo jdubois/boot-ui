@@ -220,6 +220,11 @@ class ConfigServiceTests {
         }
 
         @Override
+        public String resolvedValue(String name) {
+            return null;
+        }
+
+        @Override
         public String overrideSourceName() {
             return overrideSource;
         }

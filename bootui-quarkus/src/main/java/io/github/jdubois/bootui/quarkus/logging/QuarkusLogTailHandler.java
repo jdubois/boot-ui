@@ -3,6 +3,8 @@ package io.github.jdubois.bootui.quarkus.logging;
 import io.github.jdubois.bootui.core.dto.LogLineDto;
 import io.github.jdubois.bootui.engine.journal.JournalSource;
 import io.github.jdubois.bootui.engine.journal.LogPayload;
+import io.github.jdubois.bootui.engine.journal.LogSecretMatcher;
+import io.github.jdubois.bootui.engine.journal.LogSecrets;
 import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
 import io.github.jdubois.bootui.engine.journal.RuntimeEventSink;
 import io.github.jdubois.bootui.engine.journal.ThrowableMarks;
@@ -13,6 +15,7 @@ import io.github.jdubois.bootui.quarkus.correlation.QuarkusRequestCorrelation;
 import java.text.MessageFormat;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
+import org.jboss.logmanager.ExtLogRecord;
 
 /**
  * Quarkus capture side of the Log Tail panel: a {@code java.util.logging} {@link Handler} attached to the
@@ -21,15 +24,15 @@ import java.util.logging.LogRecord;
  * {@code BootUiLogAppender}; the buffer (capping, replay snapshot, live fan-out) is shared, so both
  * platforms serve the identical {@code /recent} + SSE {@code /stream} wire.
  *
- * <p>Uses only the JDK logging API (no JBoss compile dependency). BootUI's own loggers are dropped so the
- * panel never tails its own internals. The handler is silent on every path and the buffer carries a
- * re-entrancy guard, so capture can never recurse into the logging system.</p>
+ * <p>BootUI's own loggers are dropped so the panel never tails its own internals. The handler is silent on every path
+ * and the buffer carries a re-entrancy guard, so capture can never recurse into the logging system.</p>
  */
 public final class QuarkusLogTailHandler extends Handler {
 
     private final LogTailBuffer buffer;
     private final InternalPackageMatcher internalPackages;
     private final RuntimeEventSink journal;
+    private final LogSecretMatcher secrets;
 
     public QuarkusLogTailHandler(LogTailBuffer buffer, InternalPackageMatcher internalPackages) {
         this(buffer, internalPackages, null);
@@ -41,9 +44,22 @@ public final class QuarkusLogTailHandler extends Handler {
      */
     public QuarkusLogTailHandler(
             LogTailBuffer buffer, InternalPackageMatcher internalPackages, RuntimeEventSink journal) {
+        this(buffer, internalPackages, journal, null);
+    }
+
+    /**
+     * @param secrets what compares each {@code WARN} and {@code ERROR} event's text with the sensitive values, or {@code
+     *     null} to compare none
+     */
+    public QuarkusLogTailHandler(
+            LogTailBuffer buffer,
+            InternalPackageMatcher internalPackages,
+            RuntimeEventSink journal,
+            LogSecretMatcher secrets) {
         this.buffer = buffer;
         this.internalPackages = internalPackages;
         this.journal = journal == null ? RuntimeEventSink.NONE : journal;
+        this.secrets = secrets;
     }
 
     boolean capturePaused() {
@@ -87,9 +103,25 @@ public final class QuarkusLogTailHandler extends Handler {
                             level,
                             record.getMessage(),
                             thrown == null ? null : thrown.getClass().getName(),
-                            ThrowableMarks.of(thrown))));
+                            ThrowableMarks.of(thrown),
+                            compare(record, thrown))));
         } catch (RuntimeException ex) {
             // Recording never disturbs the application's logging.
+        }
+    }
+
+    /** The sensitive properties the event's text held; a failure leaves the event uncompared, never unrecorded. */
+    private LogSecrets compare(LogRecord record, Throwable thrown) {
+        if (secrets == null || journal.paused()) {
+            return null;
+        }
+        try {
+            // formatMessage knows only {0} placeholders, while a JBoss record can also be printf-style.
+            return secrets.compare(
+                    record instanceof ExtLogRecord formatted ? formatted.getFormattedMessage() : formatMessage(record),
+                    thrown);
+        } catch (RuntimeException | LinkageError ex) {
+            return null;
         }
     }
 
@@ -104,7 +136,7 @@ public final class QuarkusLogTailHandler extends Handler {
         }
         try {
             return MessageFormat.format(message, params);
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | LinkageError ex) {
             return message;
         }
     }

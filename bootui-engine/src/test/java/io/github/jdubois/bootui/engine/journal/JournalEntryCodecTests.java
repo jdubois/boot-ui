@@ -204,6 +204,31 @@ class JournalEntryCodecTests {
     }
 
     @Test
+    void aStoredLogEventReadsBackAsNotCompared() {
+        JournalEntry original = new JournalEntry(
+                1,
+                RuntimeEvent.of(
+                        JournalSource.LOG,
+                        1_000,
+                        -1,
+                        null,
+                        "main",
+                        null,
+                        false,
+                        new LogPayload(
+                                "logger",
+                                "WARN",
+                                "failed {}",
+                                null,
+                                null,
+                                new LogSecrets(List.of("payment.api-secret"), true))),
+                0);
+
+        assertThat(roundTrip(original).event().payload())
+                .isEqualTo(new LogPayload("logger", "WARN", "failed {}", null));
+    }
+
+    @Test
     void neverEncodesThrowableMarksButKeepsTheOriginalEstimatedBytesAndAllOtherFields() {
         ThrowableMarks first = ThrowableMarks.ofIdentities(123, 456);
         ThrowableMarks second = ThrowableMarks.ofIdentities(789);

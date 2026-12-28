@@ -411,7 +411,9 @@ public final class RuntimeInsightsAgentView {
                     observation.id(),
                     "the evidence rows behind this " + kind + " observation, call sites included");
         }
-        next.add("get_request_profile", "id", exemplar, "one request or execution that shows it, step by step");
+        if (!SecretInLog.KIND.equals(kind)) {
+            next.add("get_request_profile", "id", exemplar, "one request or execution that shows it, step by step");
+        }
         if (SECURITY_KINDS.contains(kind)) {
             next.add(
                     "get_pentest_surface",
@@ -689,7 +691,7 @@ public final class RuntimeInsightsAgentView {
                 return LATENCY_KINDS.contains(kind);
             }
             case "security" -> {
-                return SECURITY_KINDS.contains(kind);
+                return SECURITY_KINDS.contains(kind) || SecretInLog.KIND.equals(kind);
             }
             case "new", "diff" -> {
                 return observation.sentence() != null && observation.sentence().contains(NEW_MARK);

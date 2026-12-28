@@ -50,7 +50,7 @@ export const THEMES = [
     id: 'access',
     label: 'Access',
     icon: 'bi-shield-lock',
-    kinds: ['anonymous-data-reach', 'anonymous-success-on-restricted-route']
+    kinds: ['anonymous-data-reach', 'anonymous-success-on-restricted-route', 'secret-in-log']
   },
   {id: 'framework', label: 'Framework', icon: 'bi-boxes', kinds: ['framework-warnings-by-route', 'proxy-bypass']},
   {id: 'ai', label: 'AI', icon: 'bi-cpu', kinds: ['ai-usage-by-route']}
@@ -62,6 +62,7 @@ const STATUS_ORDER = {OBSERVED: 0, PARTIAL: 1, INSUFFICIENT: 2}
 const GROUP_SUMMARIES = {
   'errors-behind-2xx': 'Successful responses with recorded failures in the same request.',
   'anonymous-success-on-restricted-route': 'Anonymous success on a route that also restricted requests.',
+  'secret-in-log': 'Log events whose text held the value of a sensitive configuration property.',
   'after-commit-writes': 'Database writes recorded after transaction completion.',
   'transactional-listener-skipped': 'Transactional listeners skipped without an active transaction.',
   'safe-method-dml': 'GET or HEAD requests with recorded database write activity.',

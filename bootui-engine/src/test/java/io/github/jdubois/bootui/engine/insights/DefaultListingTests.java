@@ -30,6 +30,7 @@ class DefaultListingTests {
             Map.entry(TransactionalListenerSkipped.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(ProxyBypass.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(FrameworkWarningsByRoute.KIND, ExternalValidation.Outcome.PASSED),
+            Map.entry(SecretInLog.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(EventLoopBlocking.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(AiUsageByRoute.KIND, ExternalValidation.Outcome.PASSED),
             Map.entry(AnonymousDataReach.KIND, ExternalValidation.Outcome.NOT_VALIDATED),

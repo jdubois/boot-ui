@@ -8,10 +8,15 @@ import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.ConsoleAppender;
 import ch.qos.logback.core.read.ListAppender;
+import io.github.jdubois.bootui.autoconfigure.BootUiAutoConfiguration;
 import io.github.jdubois.bootui.engine.javaagent.AgentThreadLocals;
 import java.io.ByteArrayOutputStream;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfiguration;
+import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 
 class LogbackThreadLocalHoldersTests {
 
@@ -66,6 +71,25 @@ class LogbackThreadLocalHoldersTests {
             holders.destroy();
         } finally {
             context.stop();
+        }
+    }
+
+    @Test
+    void anApplicationContextNamesTheGuardOfTheJournalAppenderItInstalls() {
+        try (MockedStatic<AgentThreadLocals> agent = mockStatic(AgentThreadLocals.class)) {
+            agent.when(AgentThreadLocals::bound).thenReturn(true);
+            new WebApplicationContextRunner()
+                    .withConfiguration(AutoConfigurations.of(
+                            DispatcherServletAutoConfiguration.class,
+                            WebMvcAutoConfiguration.class,
+                            BootUiAutoConfiguration.class))
+                    .withPropertyValues("bootui.enabled=ON")
+                    .run(context -> {
+                        Object guard =
+                                LogbackThreadLocalHolders.guardKey(context.getBean(RuntimeJournalLogAppender.class));
+                        assertThat(guard).isInstanceOf(ThreadLocal.class);
+                        agent.verify(() -> AgentThreadLocals.nameHolder(guard, LogbackThreadLocalHolders.GUARD_FIELD));
+                    });
         }
     }
 

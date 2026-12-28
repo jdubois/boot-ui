@@ -192,7 +192,7 @@ class LogbackLogCoverageTests {
             LogbackLogCoverage local = new LogbackLogCoverage(observed);
             org.slf4j.bridge.SLF4JBridgeHandler.removeHandlersForRootLogger();
             org.slf4j.bridge.SLF4JBridgeHandler.install();
-            RuntimeJournalLogAppender nativeAppender = new RuntimeJournalLogAppender(event -> true);
+            RuntimeJournalLogAppender nativeAppender = new RuntimeJournalLogAppender(event -> true, null);
             nativeAppender.setContext(isolated);
             nativeAppender.start();
             isolated.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).addAppender(nativeAppender);

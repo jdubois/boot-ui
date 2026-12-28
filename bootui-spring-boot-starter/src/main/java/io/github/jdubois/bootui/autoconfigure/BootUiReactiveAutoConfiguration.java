@@ -81,6 +81,7 @@ import io.github.jdubois.bootui.engine.codepaths.CodePathsService;
 import io.github.jdubois.bootui.engine.correlation.RequestPhases;
 import io.github.jdubois.bootui.engine.correlation.ScopedCorrelationContextProvider;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
+import io.github.jdubois.bootui.engine.journal.LogSecretMatcher;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
 import io.github.jdubois.bootui.engine.mcp.McpToolAllowlist;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
@@ -783,8 +784,12 @@ public class BootUiReactiveAutoConfiguration {
      */
     @Bean
     public ConfigOverrideService bootUiConfigOverrideService(
-            ConfigurableEnvironment environment, BootUiProperties properties, BootUiExposure exposure) {
-        return new ConfigOverrideService(environment, properties, exposure);
+            ConfigurableEnvironment environment,
+            BootUiProperties properties,
+            BootUiExposure exposure,
+            ObjectProvider<LogSecretMatcher> logSecrets) {
+        return new ConfigOverrideService(
+                environment, properties, exposure, () -> logSecrets.ifAvailable(LogSecretMatcher::refresh));
     }
 
     /**

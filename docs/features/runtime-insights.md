@@ -102,7 +102,7 @@ dive** action when Pentesting is available and enabled:
 
 ### The observations
 
-Thirty-one observations examine the journal's retained
+Thirty-two observations examine the journal's retained
 completed work and garbage collections, plus Code Inventory's changed-method evidence. The table says what each counts;
 the drawers below hold the qualifications.
 
@@ -137,6 +137,7 @@ the drawers below hold the qualifications.
 | `heap-growth-after-gc`                  | Old-generation occupancy rising across the run after collections                          |
 | `ai-usage-by-route`                     | AI operations per route, job, or listener: calls, tokens, growth, truncation              |
 | `framework-warnings-by-route`           | `WARN` and `ERROR` events from framework loggers, grouped by route                        |
+| `secret-in-log`                         | **Unreleased:** `WARN` and `ERROR` events that held the value of a sensitive property      |
 | `work-after-response`                   | Executor work still running after the response started                                    |
 | `changed-code-not-executed`             | Changed or added methods that nothing executed in this run                                |
 
@@ -220,6 +221,31 @@ neither execution/preparation provenance nor transaction placement and does not 
 - `pool-demand`: datasource-level pool contention and sizing evidence across completed and in-flight JDBC checkouts plus failed `getConnection` attempts. It separates full-pool acquisition timeouts from database or network connection errors (`SQLState` classes `08`, `28`, `3D`, `53`, and `57P`), splits queueing waits at pool saturation from cold connection-creation or validation waits below capacity, decomposes SQL-qualified hold time into SQL execution versus non-SQL hold (such as outbound HTTP or AI calls inside a transaction), and replays recorded arrivals through a discrete-event FIFO queue to estimate the connections needed to keep 99% of queueing waits under 50 ms. The [Connection Pools](database.md#connection-pools) panel consumes the same measurements to render its qualified **Pool sizing** guidance (`get_database_connection_pool_sizing` / `bootui db pool-sizing`) and links here for detailed evidence rows.
 - `paged-without-order`: an executed SELECT whose outermost query block limits its rows (`LIMIT`, `FETCH FIRST ... ROWS ONLY`, or `TOP`, including MySQL's `LIMIT offset, count`) without an `ORDER BY`, so the rows it returns are an arbitrary subset and pages can repeat or skip rows. An `ORDER BY` inside a subquery or a window does not count. It is reported per route and literal-free statement from two requests, as a question: the rows may be meant to be arbitrary. To protect precision it leaves out a limit of one row, a statement that projects a constant, `count`, or `exists`, a set operation, and a limit over a filter of equalities only, such as `where a = ? and b = ? limit ?`, which is far more likely a key lookup than a page, unless the statement also has an offset; so the first page of an equality-filtered query is not reported, unless it carries an offset, including one bound to a parameter, which is treated as possibly nonzero. Truncated statements and text the lexer cannot classify (a backslash in a string, a `#` that may be an operator, a `LIMIT`, `TOP`, or `FETCH` count that is not a plain number or bind) are never read as lacking an `ORDER BY`: the check's reason counts them, as it does set operations and preparation-only statements. Dialects read are PostgreSQL, MySQL and MariaDB, H2, Oracle 12c and later, and SQL Server; Oracle `ROWNUM` wrappers are not.
 - `large-result-set`: executed `SELECT` queries whose exact traversed JDBC row count is 500 rows or more (or 1,000 rows summed across one fingerprint in a request), or an unbounded `SELECT` scanning 100 or more rows on a table that the same request already paged with a bounded `LIMIT` / `FETCH` query (at least five times the page size), reported per route and literal-free statement from two requests (or listed immediately at 2,000+ rows in one request) with row-growth context when traversed rows double across the retained window. Preparation-only SQL and executed queries without an exact traversed `ResultSet` row count are counted in the check's reason and never treated as zero rows, and findings explicitly distinguish JDBC cursor rows from deduplicated JPA entities and HTTP response items.
+
+:::
+
+::: details Observation details: secrets written to the log
+
+**Unreleased:** `secret-in-log` compares the text of each `WARN` and `ERROR` event with the resolved values of sensitive
+properties. A finding names the property, logger, level, route, and an example request, never the message, the exception
+text, or the value. If the value is a real credential, replace it. How the other panels mask log messages is in
+[Log message exposure](diagnostics.md#log-message-exposure).
+
+- The compared text is the formatted message and the messages of the exception, its causes, and their suppressed
+  exceptions: at most eight exceptions and the first 16,384 characters of each text. Events read only in part are
+  counted as such.
+- A property is sensitive when its name ends in `password`, `passphrase`, `secret`, `token`, `credential`, or
+  `credentials`, or in `key` after `api`, `access`, `private`, `secret`, `signing`, or `encryption`, as in `my.apiKey`
+  or `MY_API_KEY`. Under any other name, such as `db.pwd` or `client-secret.value`, only a value with the shape of a
+  JSON Web Token, a PEM private key, or an AWS access key is found. A sensitive property can still hold no secret.
+- A URL counts, under any name, only for the password, HTTP user-info token, or sensitive parameter in it, as written
+  and percent-decoded. A secret in its path or in another parameter, such as `sig`, is not found.
+- Values that are shorter than 12 characters or do not resolve are not looked for, nor are file paths and URLs without a
+  recognised credential. The check counts them for sensitive names.
+- Values are read at start-up, and on Spring again after a Spring Cloud refresh or a configuration override in BootUI. A
+  `${random.*}` value, which differs on each read, is not found.
+- `INFO` and lower levels, standard output, otherwise encoded or split values, and tokens that are not a configuration
+  value, such as a bearer token, are not looked for. `bootui ci` does not fail a build on this observation.
 
 :::
 
@@ -321,7 +347,7 @@ request activity.
 
 ::: details Try it with the sample application
 
-The sample apps seed one case for each observation beside the counterexample it must not report, and
+The sample apps seed one case for each observation except `secret-in-log` beside the counterexample it must not report, and
 `e2e/scripts/insights-demo.mjs` sends that traffic to a running sample, so the panel can be explored without tracing.
 
 Open the Spring sample's welcome page (`http://localhost:8080/`) and use its **Runtime Insights** section: one button

@@ -301,6 +301,7 @@ describe('theme coverage', () => {
       'readonly-candidate-transaction',
       'anonymous-data-reach',
       'anonymous-success-on-restricted-route',
+      'secret-in-log',
       'framework-warnings-by-route',
       'proxy-bypass',
       'ai-usage-by-route'

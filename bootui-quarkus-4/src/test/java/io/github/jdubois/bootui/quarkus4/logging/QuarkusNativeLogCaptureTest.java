@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
 import io.github.jdubois.bootui.engine.logtail.LogTailBuffer;
 import io.github.jdubois.bootui.engine.support.InternalPackageMatcher;
+import io.github.jdubois.bootui.quarkus4.config.QuarkusConfigProvider;
 import io.github.jdubois.bootui.quarkus4.nativeconsole.BootUiNativeActivation;
 import jakarta.enterprise.inject.Instance;
 import java.util.List;
@@ -23,13 +24,14 @@ class QuarkusNativeLogCaptureTest {
         Instance<LogTailBuffer> buffers = instance();
         Instance<RuntimeJournal> journals = instance();
         Instance<QuarkusLogCoverage> coverage = instance();
+        Instance<QuarkusConfigProvider> config = instance();
         LogTailBuffer buffer = mock(LogTailBuffer.class);
         RuntimeJournal journal = mock(RuntimeJournal.class);
         var before = Logger.getLogger("").getHandlers();
 
         try (var activation = mockStatic(BootUiNativeActivation.class)) {
             activation.when(BootUiNativeActivation::isNativeInactive).thenReturn(true);
-            QuarkusLogTailCapture capture = new QuarkusLogTailCapture(buffers, journals, coverage);
+            QuarkusLogTailCapture capture = new QuarkusLogTailCapture(buffers, journals, coverage, config);
             capture.onStart(null);
             capture.onStop(null);
             QuarkusLogTailHandler handler =
@@ -37,7 +39,7 @@ class QuarkusNativeLogCaptureTest {
             handler.publish(new LogRecord(Level.SEVERE, "host failure"));
 
             assertThat(Logger.getLogger("").getHandlers()).containsExactly(before);
-            verifyNoInteractions(buffers, journals, coverage, buffer, journal);
+            verifyNoInteractions(buffers, journals, coverage, config, buffer, journal);
         }
     }
 

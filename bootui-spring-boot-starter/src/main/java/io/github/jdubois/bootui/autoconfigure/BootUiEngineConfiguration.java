@@ -116,6 +116,7 @@ import io.github.jdubois.bootui.engine.journal.InactiveDurableJournalStore;
 import io.github.jdubois.bootui.engine.journal.JdbcDurableJournalStore;
 import io.github.jdubois.bootui.engine.journal.JournalAggregates;
 import io.github.jdubois.bootui.engine.journal.JournalSource;
+import io.github.jdubois.bootui.engine.journal.LogSecretMatcher;
 import io.github.jdubois.bootui.engine.journal.RunBaselineFile;
 import io.github.jdubois.bootui.engine.journal.RunHistory;
 import io.github.jdubois.bootui.engine.journal.RunningHandoffs;
@@ -206,6 +207,7 @@ import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -390,8 +392,9 @@ public class BootUiEngineConfiguration {
      * docs/PLAN-v2.md} §5.18, M4-7); BootUI's own actions are marked by its panel access filter.
      */
     @Bean
-    ControlMarkerPublisher bootUiControlMarkerPublisher(RuntimeJournal journal, ApplicationContext context) {
-        return new ControlMarkerPublisher(journal, context);
+    ControlMarkerPublisher bootUiControlMarkerPublisher(
+            RuntimeJournal journal, ApplicationContext context, ObjectProvider<LogSecretMatcher> logSecrets) {
+        return new ControlMarkerPublisher(journal, context, logSecrets.getIfAvailable());
     }
 
     @Bean
@@ -411,14 +414,27 @@ public class BootUiEngineConfiguration {
     static class RuntimeJournalLogConfiguration {
 
         @Bean
+        @DependsOn("bootUiRuntimeJournalLogAppender")
         LogbackThreadLocalHolders bootUiLogbackThreadLocalHolders() {
             return LogbackThreadLocalHolders.install();
         }
 
         /** {@code null}, which Spring registers as an empty bean, when the {@code log} source is off. */
         @Bean
-        RuntimeJournalLogAppender bootUiRuntimeJournalLogAppender(RuntimeJournal journal) {
-            return journal.settings().records(JournalSource.LOG) ? RuntimeJournalLogAppender.install(journal) : null;
+        LogSecretMatcher bootUiLogSecretMatcher(RuntimeJournal journal, ConfigurableEnvironment environment) {
+            // Without the suggestion metadata, which only the Configuration panel shows and which is slow to parse.
+            return journal.settings().records(JournalSource.LOG)
+                    ? new LogSecretMatcher(new SpringConfigProvider(environment, null))
+                    : null;
+        }
+
+        /** {@code null} too when the {@code log} source is off. */
+        @Bean
+        RuntimeJournalLogAppender bootUiRuntimeJournalLogAppender(
+                RuntimeJournal journal, ObjectProvider<LogSecretMatcher> logSecrets) {
+            return journal.settings().records(JournalSource.LOG)
+                    ? RuntimeJournalLogAppender.install(journal, logSecrets.getIfAvailable())
+                    : null;
         }
 
         /**

@@ -25,6 +25,7 @@ import io.github.jdubois.bootui.engine.journal.JournalStatus;
 import io.github.jdubois.bootui.engine.journal.JournalTextExposure;
 import io.github.jdubois.bootui.engine.journal.LifecyclePayload;
 import io.github.jdubois.bootui.engine.journal.LogPayload;
+import io.github.jdubois.bootui.engine.journal.LogSecretMatcher;
 import io.github.jdubois.bootui.engine.journal.RunSummary;
 import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
@@ -133,6 +134,7 @@ public final class RuntimeInsightsService {
     private boolean cachedOpenOverflow;
     private long cachedCollectedUnclosed;
     private String cachedPropagationReason;
+    private SecretCapture cachedSecretCapture;
     private volatile Function<String, Integer> poolSizes;
     private volatile Function<String, PoolFacts> poolFacts;
     private volatile Supplier<io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot> openConnections;
@@ -144,6 +146,7 @@ public final class RuntimeInsightsService {
     private volatile Supplier<AuthorizationCapture> authorizationCapture;
     private volatile Supplier<CacheCapture> cacheCapture;
     private volatile Supplier<LogCoverage> logCoverage;
+    private volatile Supplier<LogSecretMatcher.Values> logSecretValues;
     private volatile List<String> unrecordedWork = List.of();
     private volatile Function<String, String> panelUnavailable;
     private volatile LongSupplier codeInventoryFingerprint;
@@ -489,6 +492,26 @@ public final class RuntimeInsightsService {
     }
 
     /**
+     * Installs how many sensitive values the log capture looks for, which {@code secret-in-log} names when there is
+     * none or some are left out. Without a supplier or an answer, no value is taken to be looked for.
+     */
+    public synchronized void setLogSecretValues(Supplier<LogSecretMatcher.Values> logSecretValues) {
+        this.logSecretValues = logSecretValues;
+        this.cached = null;
+    }
+
+    /** The Configuration panel owns the property names that {@code secret-in-log} shows. */
+    private SecretCapture secretCapture(PanelVisibility visibility) {
+        LogSecretMatcher.Values values;
+        try {
+            values = logSecretValues == null ? null : logSecretValues.get();
+        } catch (RuntimeException ex) {
+            values = null;
+        }
+        return new SecretCapture(values, visibility.enabled().getOrDefault(BootUiPanels.CONFIG, Boolean.FALSE));
+    }
+
+    /**
      * Installs what this application can run that the journal does not record ({@link UnrecordedWork}), which the
      * report names first among its limitations ({@code docs/PLAN-v2.md} M4-22).
      */
@@ -644,6 +667,7 @@ public final class RuntimeInsightsService {
                 new HeapGrowthAfterGc(),
                 new AiUsageByRoute(aiTokenThreshold),
                 new FrameworkWarningsByRoute(),
+                new SecretInLog(),
                 new WorkAfterResponse(),
                 new ChangedCodeNotExecuted());
     }
@@ -892,6 +916,7 @@ public final class RuntimeInsightsService {
         boolean openOverflow = liveOpen != null && liveOpen.overflowed();
         long collectedUnclosed = liveOpen == null ? 0 : liveOpen.collectedUnclosed();
         String propagationReason = propagationReason();
+        SecretCapture secretCapture = secretCapture(visibility);
         if (cached != null
                 && boundary.equals(cachedBoundary)
                 && cached.visibility().equals(visibility)
@@ -914,7 +939,8 @@ public final class RuntimeInsightsService {
                 && cachedStructureVisible == structVisible
                 && cachedOpenOverflow == openOverflow
                 && cachedCollectedUnclosed == collectedUnclosed
-                && Objects.equals(cachedPropagationReason, propagationReason)) {
+                && Objects.equals(cachedPropagationReason, propagationReason)
+                && secretCapture.equals(cachedSecretCapture)) {
             long advanced = watermark - cached.watermark();
             boolean exact = advanced == 0 && cached.evicted() == evicted && cached.inventory() == inventory;
             boolean coalesced = advanced >= CHURN_MIN_EVENTS && now - cachedAt < CHURN_WINDOW_NANOS;
@@ -993,6 +1019,7 @@ public final class RuntimeInsightsService {
         cachedOpenOverflow = openOverflow;
         cachedCollectedUnclosed = collectedUnclosed;
         cachedPropagationReason = propagationReason;
+        cachedSecretCapture = secretCapture;
         return cached;
     }
 
@@ -1184,7 +1211,9 @@ public final class RuntimeInsightsService {
         Map<String, Boolean> enabled = new LinkedHashMap<>();
         Map<String, String> unavailable = new LinkedHashMap<>();
         Function<String, String> reasons = panelUnavailable;
-        for (String panel : JournalSourcePanels.owningPanels()) {
+        List<String> panels = new ArrayList<>(JournalSourcePanels.owningPanels());
+        panels.add(BootUiPanels.CONFIG);
+        for (String panel : panels) {
             boolean on;
             try {
                 on = panelEnabled.test(panel);
@@ -1466,6 +1495,7 @@ public final class RuntimeInsightsService {
                 .withCacheCapture(caches)
                 .withSqlCapture(capture, sqlScope)
                 .withLogGaps(logGaps)
+                .withSecretCapture(secretCapture(visibility))
                 .withExposure(text);
         String logGap = snapshot.logGap();
         List<RuntimeInsightCheckDto> checks = new ArrayList<>();

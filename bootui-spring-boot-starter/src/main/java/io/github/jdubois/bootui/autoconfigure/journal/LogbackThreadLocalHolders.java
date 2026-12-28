@@ -16,7 +16,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 
 /**
- * Names configured root console appenders' instance-held re-entry guards for the agent's shared holder policy.
+ * Names the instance-held re-entry guards of configured root console appenders, and of BootUI's own {@link
+ * RuntimeJournalLogAppender}, which must be installed before, for the agent's shared holder policy.
  * Logback unlocks these by setting false, not null: their first log on a worker is not an application leak. Only the
  * exact guard key is read, never its thread-local value. No agent or an older Logback means no registration.
  */
@@ -48,7 +49,7 @@ public final class LogbackThreadLocalHolders implements LoggerContextListener, D
                 context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).iteratorForAppenders();
         for (int i = 0; i < MAX_APPENDERS && appenders.hasNext(); i++) {
             Appender<?> appender = appenders.next();
-            if (appender instanceof ConsoleAppender<?>) {
+            if (appender instanceof ConsoleAppender<?> || appender instanceof RuntimeJournalLogAppender) {
                 Object key = guardKey(appender);
                 if (key != null) {
                     AgentThreadLocals.nameHolder(key, GUARD_FIELD);

@@ -38,6 +38,7 @@ import io.github.jdubois.bootui.quarkus.BootUiEngineProducer;
 import io.github.jdubois.bootui.quarkus.QuarkusExposurePolicy;
 import io.github.jdubois.bootui.quarkus.QuarkusPanelAvailability;
 import io.github.jdubois.bootui.quarkus.logging.QuarkusLogCoverage;
+import io.github.jdubois.bootui.quarkus.logging.QuarkusLogTailCapture;
 import io.github.jdubois.bootui.spi.BeanProvider;
 import io.github.jdubois.bootui.spi.ConnectionPoolProvider;
 import io.github.jdubois.bootui.spi.ExposurePolicy;
@@ -188,6 +189,11 @@ public class RuntimeInsightsResource {
     void setDurableJournal(Instance<DurableJournalRuntime> runtimes, Instance<DurableJournalSettings> settings) {
         this.durableRuntime = runtimes.isResolvable() ? runtimes.get() : null;
         this.durableSettings = settings.isResolvable() ? settings.get() : null;
+    }
+
+    @Inject
+    void setLogSecrets(Instance<QuarkusLogTailCapture> capture) {
+        this.insights.setLogSecretValues(() -> capture.get().secretValues());
     }
 
     @Inject

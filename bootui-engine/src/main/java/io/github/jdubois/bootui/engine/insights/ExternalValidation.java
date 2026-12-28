@@ -89,6 +89,7 @@ public final class ExternalValidation {
         put(kinds, TransactionalListenerSkipped.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, ProxyBypass.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, FrameworkWarningsByRoute.KIND, Outcome.PASSED, null);
+        put(kinds, SecretInLog.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, EventLoopBlocking.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, AiUsageByRoute.KIND, Outcome.PASSED, null);
         put(kinds, AnonymousDataReach.KIND, Outcome.NOT_VALIDATED, null);
