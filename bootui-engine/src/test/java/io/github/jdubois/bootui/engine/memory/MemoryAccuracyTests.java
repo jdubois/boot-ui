@@ -52,7 +52,7 @@ class MemoryAccuracyTests {
                         "MEM-CONTENT-004",
                         "MEM-CLASS-002");
         assertThat(ids)
-                .hasSize(32)
+                .hasSize(33)
                 .doesNotHaveDuplicates()
                 .containsExactlyInAnyOrder(
                         "MEM-HEAP-001",
@@ -86,6 +86,7 @@ class MemoryAccuracyTests {
                         "MEM-CONTENT-002",
                         "MEM-CONTENT-003",
                         "MEM-CONTENT-005",
+                        "MEM-CONTENT-006",
                         "MEM-CLASS-001")
                 .doesNotContainAnyElementsOf(MemoryRuleRegistry.RETIRED_RULE_IDS);
     }
@@ -340,7 +341,7 @@ class MemoryAccuracyTests {
         assertThat(ids(report)).contains("MEM-HEAP-001");
         assertThat(report.analysisErrors())
                 .extracting(MemoryRuleResultDto::id)
-                .contains("MEM-THREAD-001", "MEM-CONTENT-001");
+                .contains("MEM-THREAD-001", "MEM-CONTENT-001", "MEM-CONTENT-006");
         assertThat(report.analysisErrors().toString()).doesNotContain("supplier detail");
         MemoryReport dismissed = scanner.applyDismissals(report, Set.of("MEM-HEAP-001"));
         assertThat(dismissed.analysisErrors()).isEqualTo(report.analysisErrors());

@@ -7,6 +7,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Boxed numbers in Memory.** See when numeric wrappers and characters take up a large share of the class histogram
+  ([#1971](https://github.com/jdubois/boot-ui/issues/1971)).
+- **Captured dumps tab.** Jump directly to the latest heap dump and see where to open it in a local analyzer
+  ([#1971](https://github.com/jdubois/boot-ui/issues/1971)).
+
 ## [2.9.0] - 2026-12-28
 
 BootUI 2.9.0 can launch a Spring Boot or Quarkus application from source without editing its build. Maven
