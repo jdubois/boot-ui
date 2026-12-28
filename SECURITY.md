@@ -89,8 +89,13 @@ controlled local/development networks.
 
 **Unreleased** clarification for the latest release: the `Host` allow-list and cross-site write checks mitigate
 DNS rebinding and cross-site requests, not client impersonation. When a reverse proxy connects over loopback, BootUI trusts
-the proxy's clients without checking the API token. Enforce access at the proxy or network boundary. Do not put
-Tailscale Serve or Funnel in front of BootUI; see [direct tailnet access](docs/setup/environments.md#direct-access-over-a-tailnet).
+the proxy's clients without checking the API token. Enforce access at the proxy or network boundary.
+
+**Unreleased**: unlike the latest release, `bootui.tailscale.enabled=ON` adds a restriction for marked proxy
+requests. Headers can only tighten access: an allowed login never substitutes for socket trust, authentication,
+Host or write checks. Identity depends on Serve being the only proxy and replacing client input. `OFF` and
+`AUTO` do not block proxied traffic. Never use Funnel or headerless forwarding. See
+[Tailscale Serve](docs/setup/tailscale.md) and [direct tailnet access](docs/setup/environments.md#direct-access-over-a-tailnet).
 
 `bootui.allow-non-localhost=true` bypasses only the source restriction, not the Host or write checks,
 and does **not** mark the peer as trusted.

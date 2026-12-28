@@ -6,6 +6,13 @@ safety.
 
 Items marked **deferred** are not implemented in the current code. They are not promises for a later release.
 
+## Tailscale
+
+**Unreleased**: unlike the latest release, BootUI can require a listed login on requests marked as proxied.
+This depends on Tailscale Serve supplying the identity and replacing client input. BootUI cannot authenticate
+a proxy by its headers or distinguish a headerless TCP forward from a local connection. Do not use Funnel,
+TCP forwarding or another proxy in front of Serve. The guard protects BootUI, not the rest of the application.
+
 ## Durable runtime journal
 
 - **Persistence is optional SQL storage and requires the runtime journal.** It is off by default. The journal must

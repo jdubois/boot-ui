@@ -142,6 +142,7 @@ import io.github.jdubois.bootui.engine.postgres.PostgresRowLimits;
 import io.github.jdubois.bootui.engine.rabbit.RabbitActivityRecorder;
 import io.github.jdubois.bootui.engine.restapi.RestApiScanner;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
+import io.github.jdubois.bootui.engine.safety.TailscaleAccessState;
 import io.github.jdubois.bootui.engine.scheduled.ScheduledTaskRunStore;
 import io.github.jdubois.bootui.engine.scheduled.ScheduledTasksService;
 import io.github.jdubois.bootui.engine.sideeffects.JournalExecutions;
@@ -250,6 +251,11 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMappi
  */
 @Configuration(proxyBeanMethods = false)
 public class BootUiEngineConfiguration {
+
+    @Bean
+    TailscaleAccessState bootUiTailscaleAccessState(BootUiProperties properties) {
+        return properties.getTailscale().createState();
+    }
 
     /**
      * This application-context start, as one run ({@code docs/PLAN-v2.md} §5.1). Deliberately eager, unlike the

@@ -85,6 +85,7 @@ import io.github.jdubois.bootui.engine.mcp.McpToolAllowlist;
 import io.github.jdubois.bootui.engine.memory.LowFootprintService;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
+import io.github.jdubois.bootui.engine.safety.TailscaleAccessState;
 import io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder;
 import io.github.jdubois.bootui.engine.telemetry.TelemetryStore;
 import io.github.jdubois.bootui.engine.transactions.TransactionRecorder;
@@ -739,11 +740,14 @@ public class BootUiAutoConfiguration {
     }
 
     @Bean
-    public LocalhostOnlyFilter bootUiLocalhostOnlyFilter(BootUiProperties properties, Environment environment) {
+    public LocalhostOnlyFilter bootUiLocalhostOnlyFilter(
+            BootUiProperties properties, Environment environment, TailscaleAccessState tailscale) {
         // The filter constructs its own (framework-neutral, engine-owned) ContainerGatewayDetector so it
         // can auto-trust the container default gateway per bootui.trust-container-gateway.
         return new LocalhostOnlyFilter(
-                properties, io.github.jdubois.bootui.autoconfigure.safety.NativeForwarding.enabled(environment));
+                properties,
+                io.github.jdubois.bootui.autoconfigure.safety.NativeForwarding.enabled(environment),
+                tailscale);
     }
 
     @Bean

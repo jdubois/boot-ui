@@ -3926,6 +3926,15 @@ support `bootui.panels.<panel-id>.read-only`. These properties are specified pan
 
 BootUI must be secure by default.
 
+**Unreleased**: compared with the latest release, `bootui.tailscale.enabled=ON` adds a restriction after
+source admission and before Host and write checks. Presence of `Forwarded`, `X-Forwarded-For`,
+`X-Forwarded-Host` or any `Tailscale-*` header marks the request. Refuse `Tailscale-Funnel-Request`
+first (`FUNNEL_REQUEST`), then missing, ambiguous or invalid `Tailscale-User-Login` (`NO_TAILNET_IDENTITY`),
+then logins outside `bootui.tailscale.allowed-users` (`TAILNET_USER_NOT_ALLOWED`). All return the existing
+403 JSON error shape. Accept one ASCII login or UTF-8 RFC 2047 Q-encoded login; compare without regard
+to case. `OFF` (default) and `AUTO` add no restriction. Neither identity nor marker values establish
+source trust or change bearer authentication.
+
 Rules:
 
 - Bind to local development only.

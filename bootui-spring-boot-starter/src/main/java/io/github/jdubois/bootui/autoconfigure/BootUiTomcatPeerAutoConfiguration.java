@@ -3,8 +3,10 @@ package io.github.jdubois.bootui.autoconfigure;
 import io.github.jdubois.bootui.autoconfigure.safety.ServletPeerAddress;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
+import org.apache.catalina.Engine;
 import org.apache.catalina.connector.Request;
 import org.apache.catalina.connector.Response;
+import org.apache.catalina.core.StandardService;
 import org.apache.catalina.valves.ValveBase;
 import org.springframework.boot.actuate.autoconfigure.web.ManagementContextConfiguration;
 import org.springframework.boot.actuate.autoconfigure.web.ManagementContextType;
@@ -25,7 +27,20 @@ public class BootUiTomcatPeerAutoConfiguration {
 
     @Bean
     WebServerFactoryCustomizer<TomcatServletWebServerFactory> bootUiTomcatPeerCustomizer() {
-        return factory -> factory.addContextValves(new PeerValve());
+        return factory -> factory.addConnectorCustomizers(connector -> {
+            // Boot installs RemoteIpValve ahead of factory engine valves. Capture marker presence
+            // when Tomcat attaches the engine, before that valve can consume X-Forwarded-For.
+            var service = connector.getService();
+            if (service.getContainer() != null) {
+                service.getContainer().getPipeline().addValve(new PeerValve());
+            } else if (service instanceof StandardService standard) {
+                standard.addPropertyChangeListener(event -> {
+                    if ("container".equals(event.getPropertyName()) && event.getNewValue() instanceof Engine engine) {
+                        engine.getPipeline().addValve(new PeerValve());
+                    }
+                });
+            }
+        });
     }
 
     static final class PeerValve extends ValveBase {
@@ -38,6 +53,11 @@ public class BootUiTomcatPeerAutoConfiguration {
         public void invoke(Request request, Response response) throws IOException, ServletException {
             // Unlike getRemoteAddr(), getPeerAddr() is not rewritten by RemoteIpValve or PROXY protocol.
             request.setAttribute(ServletPeerAddress.ATTRIBUTE, request.getPeerAddr());
+            if (request.getHeader("X-Forwarded-For") != null
+                    || request.getHeader("X-Forwarded-Host") != null
+                    || request.getHeader("Forwarded") != null) {
+                request.setAttribute(ServletPeerAddress.PROXY_MARKER, Boolean.TRUE);
+            }
             getNext().invoke(request, response);
         }
     }

@@ -43,12 +43,22 @@ public class KeywordPatternMasker implements MaskingStrategy {
             return false;
         }
         String normalized = propertyName.toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("tailscale-") || isTailnetAllowlist(normalized)) {
+            return true;
+        }
         for (String pattern : keyPatterns) {
             if (normalized.contains(pattern)) {
                 return true;
             }
         }
         return false;
+    }
+
+    public static boolean isTailnetAllowlist(String name) {
+        if (name == null) return false;
+        String normalized = name.toLowerCase(Locale.ROOT);
+        return normalized.contains("tailscale")
+                && normalized.replaceAll("[^a-z0-9]", "").contains("bootuitailscaleallowedusers");
     }
 
     @Override

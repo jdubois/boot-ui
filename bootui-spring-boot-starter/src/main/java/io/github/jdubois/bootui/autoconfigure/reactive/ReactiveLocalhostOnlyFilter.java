@@ -8,6 +8,7 @@ import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision.Allow;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision.Reject;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardRequest;
+import io.github.jdubois.bootui.engine.safety.TailscaleAccessState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -39,22 +40,32 @@ public class ReactiveLocalhostOnlyFilter extends AbstractReactiveBootUiFilter im
     private final LocalhostGuard guard = new LocalhostGuard();
     private final LocalhostGuardConfigSupport configSupport;
     private final boolean nativeForwarding;
+    private final TailscaleAccessState tailscale;
 
     public ReactiveLocalhostOnlyFilter(BootUiProperties properties) {
         this(properties, new ContainerGatewayDetector());
     }
 
     ReactiveLocalhostOnlyFilter(BootUiProperties properties, ContainerGatewayDetector gatewayDetector) {
-        this(properties, gatewayDetector, false);
+        this(properties, gatewayDetector, false, properties.getTailscale().createState());
     }
 
     public ReactiveLocalhostOnlyFilter(BootUiProperties properties, boolean nativeForwarding) {
-        this(properties, new ContainerGatewayDetector(), nativeForwarding);
+        this(properties, nativeForwarding, properties.getTailscale().createState());
+    }
+
+    public ReactiveLocalhostOnlyFilter(
+            BootUiProperties properties, boolean nativeForwarding, TailscaleAccessState tailscale) {
+        this(properties, new ContainerGatewayDetector(), nativeForwarding, tailscale);
     }
 
     private ReactiveLocalhostOnlyFilter(
-            BootUiProperties properties, ContainerGatewayDetector gatewayDetector, boolean nativeForwarding) {
+            BootUiProperties properties,
+            ContainerGatewayDetector gatewayDetector,
+            boolean nativeForwarding,
+            TailscaleAccessState tailscale) {
         super(properties);
+        this.tailscale = tailscale;
         this.configSupport = new LocalhostGuardConfigSupport(properties, gatewayDetector);
         this.nativeForwarding = nativeForwarding;
     }
@@ -99,7 +110,8 @@ public class ReactiveLocalhostOnlyFilter extends AbstractReactiveBootUiFilter im
                 request.getHeaders().getFirst("Sec-Fetch-Site"),
                 request.getURI().getScheme());
 
-        LocalhostGuardDecision decision = guard.decide(guardRequest, configSupport.buildConfig(log));
+        LocalhostGuardDecision decision = guard.decide(
+                guardRequest, configSupport.buildConfig(log), tailscale, ReactivePeerAddress.identity(request));
 
         if (decision instanceof Reject reject) {
             logRejection(reject, request);
@@ -123,8 +135,14 @@ public class ReactiveLocalhostOnlyFilter extends AbstractReactiveBootUiFilter im
         return ReactivePeerAddress.remoteAddress(request, nativeForwarding);
     }
 
+    public boolean permitsDeveloperPage(ServerHttpRequest request) {
+        return tailscale.rejection(ReactivePeerAddress.identity(request)) == null;
+    }
+
     private void logRejection(Reject reject, ServerHttpRequest request) {
         switch (reject.reason()) {
+            case FUNNEL_REQUEST, NO_TAILNET_IDENTITY, TAILNET_USER_NOT_ALLOWED ->
+                log.debug("BootUI rejected a proxied request: {}", reject.reason());
             case NON_LOOPBACK_SOURCE ->
                 log.warn(
                         "BootUI rejected non-loopback request from {} to {}",

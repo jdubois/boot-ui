@@ -145,6 +145,19 @@ in place of Spring Boot's default 404 and 500 HTML pages. Restart the applicatio
 | `bootui.developer-pages.server-error` | `true` | Show guidance on 500s. |
 | `bootui.developer-pages.override-application-pages` | `false` | Set to `true` to prefer BootUI over your custom Spring Boot HTML error views, including static files and templates. |
 
+### Tailscale identity
+
+**Unreleased**: the latest release does not check Tailscale identities.
+
+| Property | Default | Effect |
+| --- | --- | --- |
+| `bootui.tailscale.enabled` | `OFF` | `ON` requires an allowed login on requests with proxy markers. `OFF` and `AUTO` leave existing access unchanged. Neither stops a running proxy. |
+| `bootui.tailscale.allowed-users` | _(empty)_ | Comma-separated exact Tailscale logins, compared without regard to case. An empty list refuses every marked request when the guard is on. |
+
+Set these outside console overrides. Add the full MagicDNS name to `bootui.allowed-hosts` separately.
+Other proxies that add forwarding headers also need an identity when the guard is on. See
+[limitations](KNOWN-LIMITATIONS.md#tailscale).
+
 ### Remote API authentication
 
 The configured static SPA remains available after non-loopback access is explicitly enabled, but

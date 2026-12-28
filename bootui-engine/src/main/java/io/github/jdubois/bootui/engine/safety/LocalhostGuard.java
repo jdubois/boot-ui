@@ -17,7 +17,7 @@ import java.util.Set;
  * / {@link LocalhostGuardConfig}, call {@link #decide(LocalhostGuardRequest, LocalhostGuardConfig)},
  * and render the {@link LocalhostGuardDecision}.
  *
- * <p>The guard enforces three independent defenses, evaluated in this order (the order is itself
+ * <p>The guard enforces independent defenses, evaluated in this order (the order is itself
  * behavior — it determines which 403 message a request that fails multiple checks receives), and is
  * always enforced. {@link LocalhostGuardConfig#allowNonLocalhost()} bypasses only the trusted-source
  * check; Host and cross-site-write defenses remain active:</p>
@@ -26,6 +26,8 @@ import java.util.Set;
  *       configured trusted CIDR range, or equal an auto-detected container gateway when the
  *       {@link GatewayTrust} mode permits it. The peer address is always the real socket address,
  *       never a forwarded header.</li>
+ *   <li><strong>Optional Tailscale restriction</strong> — marked requests must carry an allowed login.
+ *       A successful check never changes the trust decision for the socket peer.</li>
  *   <li><strong>Host allow-list (DNS-rebinding defense)</strong> — when a {@code Host} header is
  *       present it must parse as a well-formed {@code host[:port]} authority <em>and</em> resolve to
  *       a built-in loopback name or a configured allow-list entry. A present but malformed value (for
@@ -88,6 +90,14 @@ public final class LocalhostGuard {
      *     detail), or {@link Reject} with the typed reason and canonical 403 message otherwise
      */
     public LocalhostGuardDecision decide(LocalhostGuardRequest request, LocalhostGuardConfig config) {
+        return decide(request, config, null, TailnetIdentity.UNMARKED);
+    }
+
+    public LocalhostGuardDecision decide(
+            LocalhostGuardRequest request,
+            LocalhostGuardConfig config,
+            TailscaleAccessState access,
+            TailnetIdentity identity) {
         Allow sourceTrust;
         if (config.allowNonLocalhost()) {
             sourceTrust = ALLOW_BYPASS;
@@ -96,6 +106,11 @@ public final class LocalhostGuard {
             if (sourceTrust == null) {
                 return new Reject(Reason.NON_LOOPBACK_SOURCE, MESSAGE_NON_LOOPBACK_SOURCE);
             }
+        }
+
+        if (access != null) {
+            Reject rejection = access.rejection(identity);
+            if (rejection != null) return rejection;
         }
 
         // A present Host header must survive parsing *and* the allow-list: a malformed authority is

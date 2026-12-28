@@ -17,6 +17,7 @@ QuarkusMemoryOffloadCandidates.java
 QuarkusMemoryRuntimeConfig.java
 QuarkusOtelTraceIdSource.java
 QuarkusPanelAccessConfig.java
+QuarkusTailscale.java
 QuarkusRootPath.java
 QuarkusServerPortSupplier.java
 QuarkusVulnerabilityProviders.java

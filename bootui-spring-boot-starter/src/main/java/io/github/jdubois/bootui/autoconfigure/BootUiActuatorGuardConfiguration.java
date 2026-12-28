@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveLocalhostOnlyFilt
 import io.github.jdubois.bootui.autoconfigure.safety.ActuatorGuardScope;
 import io.github.jdubois.bootui.autoconfigure.safety.LocalhostOnlyFilter;
 import io.github.jdubois.bootui.autoconfigure.safety.NativeForwarding;
+import io.github.jdubois.bootui.engine.safety.TailscaleAccessState;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.autoconfigure.web.ManagementContextConfiguration;
@@ -51,11 +52,13 @@ public class BootUiActuatorGuardConfiguration {
         @Bean
         FilterRegistrationBean<LocalhostOnlyFilter> bootUiActuatorGuardRegistration(
                 Environment environment,
+                TailscaleAccessState tailscale,
                 ObjectProvider<PathMappedEndpoints> endpoints,
                 org.springframework.context.ApplicationContext context) {
             ActuatorGuardScope scope = scope(environment, endpoints, context);
             LocalhostOnlyFilter filter =
-                    new LocalhostOnlyFilter(rawActuatorProperties(environment), NativeForwarding.enabled(environment)) {
+                    new LocalhostOnlyFilter(
+                            rawActuatorProperties(environment), NativeForwarding.enabled(environment), tailscale) {
                         @Override
                         protected boolean shouldNotFilter(HttpServletRequest request) {
                             return !scope.guards(pathWithinApplication(request));
@@ -77,12 +80,13 @@ public class BootUiActuatorGuardConfiguration {
         @org.springframework.core.annotation.Order(Integer.MIN_VALUE + 1)
         org.springframework.web.server.WebFilter bootUiReactiveActuatorGuard(
                 Environment environment,
+                TailscaleAccessState tailscale,
                 ObjectProvider<PathMappedEndpoints> endpoints,
                 org.springframework.context.ApplicationContext context) {
             ActuatorGuardScope scope = scope(environment, endpoints, context);
             ReactiveLocalhostOnlyFilter delegate =
                     new ReactiveLocalhostOnlyFilter(
-                            rawActuatorProperties(environment), NativeForwarding.enabled(environment)) {
+                            rawActuatorProperties(environment), NativeForwarding.enabled(environment), tailscale) {
                         @Override
                         protected boolean shouldNotFilter(ServerWebExchange exchange) {
                             return !scope.guards(pathWithinApplication(exchange.getRequest()));

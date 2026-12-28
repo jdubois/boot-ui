@@ -9,6 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **Tailscale identity guard.** Require an allowed login for proxied BootUI requests and reject Funnel traffic
+  when enabled ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 - **Tailscale guidance.** The [setup guide](docs/setup/environments.md#direct-access-over-a-tailnet) explains why
   a loopback proxy can bypass API token checks ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 

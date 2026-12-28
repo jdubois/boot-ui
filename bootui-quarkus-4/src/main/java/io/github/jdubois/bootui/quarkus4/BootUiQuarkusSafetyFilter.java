@@ -10,6 +10,7 @@ import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision.Allow;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision.Reject;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardRequest;
+import io.github.jdubois.bootui.engine.safety.TailscaleAccessState;
 import io.github.jdubois.bootui.quarkus4.cli.QuarkusRun;
 import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.core.http.HttpServerRequest;
@@ -85,6 +86,7 @@ public class BootUiQuarkusSafetyFilter {
     private final Config config;
     private final boolean launched;
     private final LocalhostGuard guard = new LocalhostGuard();
+    private final TailscaleAccessState tailscale;
     private final ContainerGatewayDetector gatewayDetector;
     private final AtomicBoolean warnedForwardedAuthority = new AtomicBoolean();
 
@@ -99,6 +101,7 @@ public class BootUiQuarkusSafetyFilter {
 
     BootUiQuarkusSafetyFilter(Config config, ContainerGatewayDetector gatewayDetector) {
         this.config = config;
+        this.tailscale = QuarkusTailscale.state(config);
         this.launched = QuarkusRun.current() != null;
         this.gatewayDetector = gatewayDetector;
     }
@@ -138,7 +141,8 @@ public class BootUiQuarkusSafetyFilter {
 
         rc.addHeadersEndHandler(ignored -> applySecurityHeaders(rc.response(), relativePath));
 
-        LocalhostGuardDecision decision = guard.decide(toGuardRequest(rc), buildConfig());
+        LocalhostGuardDecision decision =
+                guard.decide(toGuardRequest(rc), buildConfig(), tailscale, QuarkusTailscale.identity(rc.request()));
 
         if (decision instanceof Reject reject) {
             logRejection(reject, rc);
@@ -406,6 +410,8 @@ public class BootUiQuarkusSafetyFilter {
         HttpServerRequest request = rc.request();
         String path = rc.normalizedPath();
         switch (reject.reason()) {
+            case FUNNEL_REQUEST, NO_TAILNET_IDENTITY, TAILNET_USER_NOT_ALLOWED ->
+                LOG.debugf("BootUI rejected a proxied request: %s", reject.reason());
             case NON_LOOPBACK_SOURCE ->
                 LOG.warnf("BootUI rejected non-loopback request from %s to %s", rawPeerAddress(request), path);
             case DISALLOWED_HOST ->

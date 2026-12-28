@@ -117,6 +117,7 @@ class MvcDeveloperPagesConfiguration implements WebMvcConfigurer, SmartInitializ
         String original = UrlPathHelper.defaultInstance.decodeRequestString(
                 request, UrlPathHelper.defaultInstance.removeSemicolonContent(uri));
         if (!original.startsWith(base + "/") && !original.equals(base)) return null;
+        if (!localhost.permitsDeveloperPage(request)) return null;
         var peer = new LocalhostGuardRequest(
                 request.getMethod(),
                 localhost.remoteAddress(request),
