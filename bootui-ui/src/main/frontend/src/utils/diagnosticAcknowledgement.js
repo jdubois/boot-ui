@@ -95,6 +95,45 @@ export function isDatasourceSwitchAcknowledgement(value) {
   )
 }
 
+export function isTailscaleAccessStatus(value) {
+  return (
+    isRecord(value) &&
+    ['enabled', 'overridden', 'vetoed', 'locked', 'canToggle'].every((key) => typeof value[key] === 'boolean') &&
+    ['ON', 'OFF', 'AUTO'].includes(value.configuredMode) &&
+    isRecord(value.request) &&
+    ['DIRECT', 'REMOTE', 'PROXY', 'TAILSCALE_SERVE', 'TAILSCALE_FUNNEL', 'TAILSCALE_NO_IDENTITY'].includes(
+      value.request.origin
+    ) &&
+    isNullableString(value.request.login) &&
+    Number.isSafeInteger(value.allowedUserCount) &&
+    value.allowedUserCount >= 0 &&
+    Array.isArray(value.allowedUsers) &&
+    value.allowedUsers.every(isNonemptyString) &&
+    Array.isArray(value.readiness) &&
+    value.readiness.every(
+      (check) =>
+        isRecord(check) &&
+        isNonemptyString(check.id) &&
+        isNonemptyString(check.severity) &&
+        isNonemptyString(check.message) &&
+        isNullableString(check.fix)
+    ) &&
+    isRecord(value.refusals?.byReason) &&
+    Object.values(value.refusals.byReason).every((count) => Number.isSafeInteger(count) && count >= 0) &&
+    Array.isArray(value.refusals.recent) &&
+    value.refusals.recent.every(
+      (event) =>
+        isRecord(event) &&
+        Number.isSafeInteger(event.time) &&
+        ['method', 'path', 'reason'].every((key) => isNonemptyString(event[key]))
+    ) &&
+    Number.isInteger(value.port) &&
+    value.port > 0 &&
+    value.port <= 65535 &&
+    isNonemptyString(value.apiPath)
+  )
+}
+
 export function isMcpServerStatus(value) {
   return (
     isRecord(value) &&

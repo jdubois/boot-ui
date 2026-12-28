@@ -247,6 +247,19 @@ no response-limit counter, because the command-line facade applies no response b
 
 :::
 
+## Tailscale Access
+
+**Unreleased**: the latest release has no Tailscale identity guard.
+
+![Tailscale Access showing the local guard and readiness checks](../images/bootui-tailscale-access.webp)
+
+Check how your request reached BootUI, review recent refusals and copy setup commands. The panel uses
+request and configuration data only. It does not query or configure Tailscale.
+
+Open the console directly on loopback to switch the guard on or off until restart. Set
+[allowed users](../PROPERTIES.md#tailscale-identity) in application configuration. Hiding the panel
+does not change the guard. Stop [Serve](../setup/tailscale.md) before switching the guard off.
+
 ## Maven Dashboard
 
 ![Maven module timings and build comparison](../images/bootui-build.webp)

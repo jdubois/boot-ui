@@ -3766,6 +3766,8 @@ Initial endpoints:
 | `/bootui/api/dismissed-findings`                | DELETE | Restore one dismissed finding (`ruleId`, `identity`)                                   |
 | `/bootui/api/mcp-server`                     | GET    | MCP Server panel status (enabled state, configured mode, transport, advertised tools)  |
 | `/bootui/api/mcp-server/toggle`              | POST   | Enable/disable the MCP server at runtime, overriding `bootui.mcp.enabled`               |
+| `/bootui/api/tailscale-access`               | GET    | Tailscale Access status, readiness and recent refusals                                 |
+| `/bootui/api/tailscale-access/toggle`        | POST   | Change the identity guard until restart, from direct loopback only                     |
 | `/bootui/api/mcp`                            | POST | Local-only MCP JSON-RPC 2.0 transport (served only while the server is enabled; status lives at `/bootui/api/mcp-server`) |
 | `/bootui/api/cli`                            | GET    | Command-line endpoint status and the tool catalog this instance exposes                 |
 | `/bootui/api/cli/tools/{name}`               | POST   | Invoke one tool by name and return its payload directly, with the outcome in the HTTP status |
@@ -3934,6 +3936,15 @@ then logins outside `bootui.tailscale.allowed-users` (`TAILNET_USER_NOT_ALLOWED`
 403 JSON error shape. Accept one ASCII login or UTF-8 RFC 2047 Q-encoded login; compare without regard
 to case. `OFF` (default) and `AUTO` add no restriction. Neither identity nor marker values establish
 source trust or change bearer authentication.
+
+**Unreleased**: `GET <api>/tailscale-access` returns `enabled`, `configuredMode`, `overridden`, `vetoed`,
+`locked`, `canToggle`, `request` (observed origin and nullable, exposure-controlled login), `allowedUserCount`,
+`allowedUsers` (empty unless directly local), `readiness`, `refusals` (counts by reason and the last 50
+sanitized method/path events, newest first, with epoch milliseconds), `port` and `apiPath`. No daemon access.
+`POST <api>/tailscale-access/toggle` sets `enabled` or flips it on null, returning the same status.
+Both directions require a raw loopback peer without proxy markers and a writable panel. Changes apply to
+the next request, not existing streams, and expire at restart. Hiding the panel does not affect the guard.
+The latest release has neither endpoint.
 
 Rules:
 
@@ -4404,6 +4415,7 @@ collapsible:
 - Developer tools:
   - MCP Server.
   - Command Line.
+  - Tailscale Access.
   - Maven Dashboard.
   - Spring DevTools.
   - Dev Services.

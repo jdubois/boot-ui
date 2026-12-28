@@ -1,5 +1,6 @@
 package io.github.jdubois.bootui.quarkus4.it;
 
+import io.github.jdubois.bootui.conformance.TailscaleAccessContract;
 import io.github.jdubois.bootui.conformance.TailscaleIdentityContract;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -24,6 +25,25 @@ class BootUiTailscaleTest {
         @Override
         public Map<String, String> getConfigOverrides() {
             return Map.of("bootui.tailscale.enabled", "ON", "bootui.tailscale.allowed-users", "developer@example.org");
+        }
+    }
+}
+
+@QuarkusTest
+@TestProfile(BootUiTailscaleDisabledTest.Hidden.class)
+class BootUiTailscaleDisabledTest {
+    @TestHTTPResource
+    URL baseUrl;
+
+    @Test
+    void hiddenPanelKeepsTheGuard() {
+        TailscaleAccessContract.verifyDisabled(baseUrl.toExternalForm());
+    }
+
+    public static class Hidden implements QuarkusTestProfile {
+        @Override
+        public Map<String, String> getConfigOverrides() {
+            return Map.of("bootui.tailscale.enabled", "ON", "bootui.panels.tailscale-access.enabled", "false");
         }
     }
 }

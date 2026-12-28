@@ -162,6 +162,7 @@ import tools.jackson.databind.ObjectMapper;
     ActionBusyExceptionHandler.class,
     AdvisorViolationExceptionHandler.class,
     PanelsController.class,
+    TailscaleAccessController.class,
     BeansController.class,
     ConditionsController.class,
     ConfigController.class,

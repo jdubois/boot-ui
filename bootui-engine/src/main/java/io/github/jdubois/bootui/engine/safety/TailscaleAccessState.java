@@ -22,16 +22,23 @@ import java.util.TreeSet;
 /** Application-scoped policy. Disabling or hiding the panel never changes enforcement. */
 public final class TailscaleAccessState {
     public static final String LOCAL_ONLY = "Change this from the machine that runs the application.";
+    public static final String LAUNCH_LOCK = "The Tailscale guard is fixed for this launch.";
     public static final String REQUEST = "bootui.tailscale.request";
     private static final SecretMasker MASKER = new SecretMasker();
     private static final int HISTORY_SIZE = 50;
     private final String configuredMode;
     private final Set<String> users;
+    private final boolean locked;
+    private final boolean vetoed;
     private final Map<String, Long> counts = new LinkedHashMap<>();
     private final ArrayDeque<Refusal> recent = new ArrayDeque<>();
     private volatile boolean enabled;
 
     public TailscaleAccessState(String mode, Collection<String> allowedUsers) {
+        this(mode, allowedUsers, null, List.of());
+    }
+
+    public TailscaleAccessState(String mode, Collection<String> allowedUsers, String launch, Collection<String> hosts) {
         configuredMode = mode.trim().toUpperCase(Locale.ROOT);
         enabled = switch (configuredMode) {
             case "ON" -> true;
@@ -43,6 +50,18 @@ public final class TailscaleAccessState {
             if (entry != null && !entry.isBlank()) names.add(entry.strip());
         }
         users = Collections.unmodifiableSet(names);
+        vetoed = "OFF".equals(launch);
+        locked = launch != null && !vetoed;
+        if (locked
+                && (!enabled
+                        || users.isEmpty()
+                        || hosts.stream().noneMatch(host -> launch.equalsIgnoreCase(host.trim())))) {
+            throw new IllegalStateException(
+                    "bootui run --tailscale requires bootui.tailscale.enabled=ON, a nonempty bootui.tailscale.allowed-users and the MagicDNS name in bootui.allowed-hosts.");
+        }
+        if (vetoed && enabled) {
+            throw new IllegalStateException("--no-tailscale cannot turn off a configured Tailscale identity guard.");
+        }
         for (String reason :
                 List.of("FUNNEL_REQUEST", "NO_TAILNET_IDENTITY", "TAILNET_USER_NOT_ALLOWED", "TOGGLE_REFUSED")) {
             counts.put(reason, 0L);
@@ -57,6 +76,14 @@ public final class TailscaleAccessState {
 
     public boolean enabled() {
         return enabled;
+    }
+
+    public String launchConstraint() {
+        return locked ? "LOCKED" : vetoed ? "VETOED" : "NONE";
+    }
+
+    public String refusalMessage(Request request) {
+        return request.direct() ? LAUNCH_LOCK : LOCAL_ONLY;
     }
 
     public record Request(TailnetIdentity identity, String peer) {
@@ -98,7 +125,7 @@ public final class TailscaleAccessState {
     }
 
     public synchronized boolean toggle(Request request, Boolean target) {
-        if (!request.direct()) {
+        if (!request.direct() || locked || vetoed) {
             record("TOGGLE_REFUSED", "POST", "/tailscale-access/toggle");
             return false;
         }
@@ -120,9 +147,9 @@ public final class TailscaleAccessState {
                     enabled,
                     configuredMode,
                     enabled != configuredMode.equals("ON"),
-                    false,
-                    false,
-                    direct && !settings.readOnly(),
+                    vetoed,
+                    locked,
+                    direct && !settings.readOnly() && !locked && !vetoed,
                     observed,
                     users.size(),
                     names,

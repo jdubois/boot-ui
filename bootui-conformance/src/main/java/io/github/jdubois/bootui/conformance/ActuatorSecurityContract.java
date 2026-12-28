@@ -44,6 +44,7 @@ public final class ActuatorSecurityContract {
         }
         String guardedPath = basePath + "/" + (ownsExposure ? envPath : "health");
         if (ownsExposure || ownsDetails) {
+            verifyLiveRestriction(applicationUrl, managementUrl, guardedPath);
             var local = management.request("GET", guardedPath, Map.of("Host", "localhost"), null, null);
             assertThat(local.status())
                     .as("loopback native management access remains usable")
@@ -84,6 +85,26 @@ public final class ActuatorSecurityContract {
         assertThat(withoutToken.status())
                 .as("remote console still requires its API token")
                 .isEqualTo(401);
+    }
+
+    private static void verifyLiveRestriction(String applicationUrl, String managementUrl, String guardedPath) {
+        var app = new BootUiHttpProbe(applicationUrl);
+        var management = new BootUiHttpProbe(managementUrl);
+        var marker = Map.of("X-Forwarded-For", "192.0.2.1");
+        var root = "/bootui/api/tailscale-access";
+        assertThat(app.get(root).json().path("enabled").asBoolean(true)).isFalse();
+        var headers = TailscaleAccessContract.writeHeaders(app);
+        try {
+            assertThat(app.request("POST", root + "/toggle", headers, "{\"enabled\":true}")
+                            .status())
+                    .isEqualTo(200);
+            assertThat(management.get(guardedPath, marker).status()).isEqualTo(403);
+        } finally {
+            assertThat(app.request("POST", root + "/toggle", headers, "{\"enabled\":false}")
+                            .status())
+                    .isEqualTo(200);
+        }
+        assertThat(management.get(guardedPath, marker).status()).isEqualTo(200);
     }
 
     public static void verifyHealthAlias(String applicationUrl, String alias) {

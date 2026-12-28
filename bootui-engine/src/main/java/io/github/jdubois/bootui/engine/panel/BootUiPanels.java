@@ -72,6 +72,7 @@ public final class BootUiPanels {
     public static final String REST_CLIENT_TRACE = "rest-client-trace";
     public static final String MCP_SERVER = "mcp-server";
     public static final String CLI = "cli";
+    public static final String TAILSCALE_ACCESS = "tailscale-access";
     public static final String JAVA_AGENT = "java-agent";
     public static final String ACTIVITY = "activity";
     public static final String RUNTIME_INSIGHTS = "runtime-insights";
@@ -150,6 +151,7 @@ public final class BootUiPanels {
             // toggle here would refuse action tools whose own panel is perfectly writable. The panel id
             // therefore drives only the sidebar entry and its enable/read-only toggles.
             new Panel(CLI, "Command Line", false, List.of()),
+            new Panel(TAILSCALE_ACCESS, "Tailscale Access", true, "/tailscale-access"),
             new Panel(JAVA_AGENT, "Java Agent", true, "/java-agent"),
             new Panel(ACTIVITY, "Live Activity", true, "/activity"),
             new Panel(RUNTIME_INSIGHTS, "Runtime Insights", true, "/runtime-insights"),

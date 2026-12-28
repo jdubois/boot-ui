@@ -111,6 +111,7 @@ describe('Home decision guides', () => {
     for (const [sectionId, topicId, expectedPanels] of [
       ['understand', 'data', ['postgresql', 'mysql', 'flyway', 'liquibase', 'hibernate', 'database-advisor']],
       ['behavior', 'database', ['postgresql', 'mysql', 'hibernate-statistics', 'transactions']],
+      ['security', 'posture', ['tailscale-access']],
       ['tune', 'database', ['postgresql', 'mysql', 'hibernate', 'database-advisor']],
       ['understand', 'services', ['health', 'rest-client-trace', 'kafka', 'rabbitmq', 'jms', 'email', 'websockets']],
       ['behavior', 'messages', ['activity', 'kafka', 'rabbitmq', 'jms', 'email', 'websockets']]

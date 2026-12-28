@@ -70,6 +70,7 @@ const allPanelLinks = [
   {id: 'spring', title: 'Spring', heading: /^Spring$/},
   {id: 'mcp-server', title: 'MCP Server', heading: /^MCP Server/},
   {id: 'cli', title: 'Command Line', heading: /^Command Line/},
+  {id: 'tailscale-access', title: 'Tailscale Access', heading: /^Tailscale Access/},
   {id: 'devtools', title: 'Spring DevTools', heading: /^Spring DevTools/},
   {id: 'dev-services', title: 'Dev Services', heading: /^Dev Services/}
 ]
@@ -445,7 +446,7 @@ test.describe('BootUI app shell', () => {
       {title: 'Services', count: 10},
       {title: 'Diagnostics', count: 5},
       {title: 'Instrumentation', count: 4},
-      {title: 'Developer tools', count: 5}
+      {title: 'Developer tools', count: 6}
     ]
 
     for (const group of groups) {
@@ -538,10 +539,17 @@ test.describe('BootUI app shell', () => {
       page.getByRole('group', {name: 'Instrumentation panels'}).locator('.bootui-nav-link__label')
     ).toHaveText(['Java Agent', 'Code Paths', 'Code Inventory', 'Side Effects'])
 
-    await page.getByRole('button', {name: /Developer tools\s+5/}).click()
+    await page.getByRole('button', {name: /Developer tools\s+6/}).click()
     await expect(
       page.getByRole('group', {name: 'Developer tools panels'}).locator('.bootui-nav-link__label')
-    ).toHaveText(['MCP Server', 'Command Line', 'Maven Dashboard', 'Spring DevTools', 'Dev Services'])
+    ).toHaveText([
+      'MCP Server',
+      'Command Line',
+      'Tailscale Access',
+      'Maven Dashboard',
+      'Spring DevTools',
+      'Dev Services'
+    ])
   })
 
   test('sidebar dims unavailable panels and the active panel explains why', async ({page}) => {
@@ -669,9 +677,16 @@ test.describe('BootUI app shell', () => {
       'Runtime Insights'
     ])
     await expect(page.locator('aside .bootui-nav-group__toggle', {hasText: 'Home'})).toHaveCount(0)
-    await page.getByRole('button', {name: /Developer tools\s+5/}).click()
+    await page.getByRole('button', {name: /Developer tools\s+6/}).click()
     await expect(
       page.getByRole('group', {name: 'Developer tools panels'}).locator('.bootui-nav-link__label')
-    ).toHaveText(['MCP Server', 'Command Line', 'Maven Dashboard', 'Spring DevTools', 'Dev Services'])
+    ).toHaveText([
+      'MCP Server',
+      'Command Line',
+      'Tailscale Access',
+      'Maven Dashboard',
+      'Spring DevTools',
+      'Dev Services'
+    ])
   })
 })

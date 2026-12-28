@@ -38,6 +38,7 @@ public final class TailscaleIdentityContract {
         denied(
                 probe.post("/bootui/api/mcp", Map.of(LOGIN, "=?utf-8?q?=FF?=")),
                 "BootUI requires a Tailscale user identity.");
+        TailscaleAccessContract.verify(probe, Map.of(LOGIN, USER));
     }
 
     private static void denied(BootUiHttpProbe.Response response, String message) {

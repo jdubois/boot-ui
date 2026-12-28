@@ -478,6 +478,7 @@ public class QuarkusPanelAvailability {
             BootUiPanels.EXCEPTIONS,
             BootUiPanels.MCP_SERVER,
             BootUiPanels.CLI,
+            BootUiPanels.TAILSCALE_ACCESS,
             BootUiPanels.JAVA_AGENT,
             BootUiPanels.VULNERABILITIES,
             BootUiPanels.DATABASE_ADVISOR);

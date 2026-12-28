@@ -821,6 +821,30 @@ const mcpServerTools = cliManifest.tools
   )
   .map((tool) => mcpTool(tool.name, tool.summary, tool.panel, tool.action))
 
+const tailscaleAccess = {
+  enabled: true,
+  configuredMode: 'OFF',
+  overridden: true,
+  locked: false,
+  vetoed: false,
+  canToggle: true,
+  request: {origin: 'DIRECT', login: null},
+  allowedUserCount: 2,
+  allowedUsers: ['******', '******'],
+  readiness: [
+    {id: 'users', severity: 'OK', message: '2 allowed users configured.', fix: null},
+    {id: 'host', severity: 'OK', message: 'The Host allow-list includes a MagicDNS name.', fix: null},
+    {
+      id: 'token',
+      severity: 'INFO',
+      message: 'No authentication token configured.',
+      fix: 'Keep the backend on loopback.'
+    }
+  ],
+  refusals: {byReason: {FUNNEL_REQUEST: 0, NO_TAILNET_IDENTITY: 0, TAILNET_USER_NOT_ALLOWED: 0}, recent: []},
+  port: 8080,
+  apiPath: '/bootui/api'
+}
 const mcpServer = {
   enabled: true,
   configuredMode: 'ON',
@@ -6751,6 +6775,7 @@ const screenshots = [
       }
     }
   ],
+  ['tailscale-access', 'Tailscale Access', 'bootui-tailscale-access.webp', waitForText('Readiness checks')],
   ['devtools', 'Spring DevTools', 'bootui-devtools.webp', waitForText('Development property defaults')],
   ['dev-services', 'Dev Services', 'bootui-dev-services.webp', waitForText('postgres')]
 ]
@@ -7188,6 +7213,7 @@ async function handleApiRoute(route) {
   if (endpoint === 'http-probe') return fulfillJson(route, probeResponse(postDataJson(request)))
   if (endpoint === 'devtools') return fulfillJson(route, devTools)
   if (endpoint === 'mcp-server' || endpoint === 'mcp-server/toggle') return fulfillJson(route, mcpServer)
+  if (endpoint === 'tailscale-access') return fulfillJson(route, tailscaleAccess)
   if (endpoint === 'cli') return fulfillJson(route, cli)
   if (endpoint === 'dev-services') return fulfillJson(route, devServices)
   if (endpoint === 'dev-services/compose:redis/logs') {

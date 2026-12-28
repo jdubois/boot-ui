@@ -17,9 +17,9 @@ QuarkusMemoryOffloadCandidates.java
 QuarkusMemoryRuntimeConfig.java
 QuarkusOtelTraceIdSource.java
 QuarkusPanelAccessConfig.java
-QuarkusTailscale.java
 QuarkusRootPath.java
 QuarkusServerPortSupplier.java
+QuarkusTailscale.java
 QuarkusVulnerabilityProviders.java
 QuarkusVulnerabilitySettings.java
 appevent/BootUiObservedEvent.java
@@ -132,6 +132,7 @@ web/SideEffectsResource.java
 web/SpringResource.java
 web/SqlTraceResource.java
 web/SseStreams.java
+web/TailscaleAccessResource.java
 web/ThreadsResource.java
 web/TracesResource.java
 web/TransactionsResource.java

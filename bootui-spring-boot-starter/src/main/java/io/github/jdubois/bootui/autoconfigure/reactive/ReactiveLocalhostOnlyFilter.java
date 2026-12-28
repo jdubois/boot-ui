@@ -110,10 +110,12 @@ public class ReactiveLocalhostOnlyFilter extends AbstractReactiveBootUiFilter im
                 request.getHeaders().getFirst("Sec-Fetch-Site"),
                 request.getURI().getScheme());
 
-        LocalhostGuardDecision decision = guard.decide(
-                guardRequest, configSupport.buildConfig(log), tailscale, ReactivePeerAddress.identity(request));
+        var identity = ReactivePeerAddress.identity(request);
+        LocalhostGuardDecision decision =
+                guard.decide(guardRequest, configSupport.buildConfig(log), tailscale, identity);
 
         if (decision instanceof Reject reject) {
+            tailscale.refused(reject, guardRequest.method(), request.getPath().value());
             logRejection(reject, request);
             // Not escaped: mirrors LocalhostOnlyFilter.reject(...), the message is an engine-owned
             // fixed string, never attacker-controlled input.
@@ -123,6 +125,10 @@ public class ReactiveLocalhostOnlyFilter extends AbstractReactiveBootUiFilter im
         if (decision instanceof Allow allow && allow.trustedViaGateway()) {
             configSupport.warnTrustedGatewayOnce(log, allow.trustedGateway());
         }
+        exchange.getAttributes()
+                .put(
+                        TailscaleAccessState.REQUEST,
+                        new TailscaleAccessState.Request(identity, guardRequest.remoteAddr()));
         return chain.filter(exchange);
     }
 

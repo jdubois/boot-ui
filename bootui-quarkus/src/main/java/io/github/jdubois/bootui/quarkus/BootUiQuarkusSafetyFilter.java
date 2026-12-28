@@ -119,6 +119,10 @@ public class BootUiQuarkusSafetyFilter {
         filters.register(this::handle, PRIORITY);
     }
 
+    public TailscaleAccessState tailscale() {
+        return tailscale;
+    }
+
     void handle(RoutingContext rc) {
         String relativePath = bootUiRelativePath(rc.normalizedPath());
         if (!isBootUiRequest(relativePath)) {
@@ -128,10 +132,12 @@ public class BootUiQuarkusSafetyFilter {
 
         rc.addHeadersEndHandler(ignored -> applySecurityHeaders(rc.response(), relativePath));
 
-        LocalhostGuardDecision decision =
-                guard.decide(toGuardRequest(rc), buildConfig(), tailscale, QuarkusTailscale.identity(rc.request()));
+        var request = toGuardRequest(rc);
+        var identity = QuarkusTailscale.identity(rc.request());
+        LocalhostGuardDecision decision = guard.decide(request, buildConfig(), tailscale, identity);
 
         if (decision instanceof Reject reject) {
+            tailscale.refused(reject, request.method(), rc.normalizedPath());
             logRejection(reject, rc);
             reject(rc, reject.message());
             return;
@@ -140,6 +146,7 @@ public class BootUiQuarkusSafetyFilter {
         if (decision instanceof Allow allow && allow.trustedViaGateway()) {
             warnTrustedGatewayOnce(allow.trustedGateway());
         }
+        rc.put(TailscaleAccessState.REQUEST, new TailscaleAccessState.Request(identity, request.remoteAddr()));
         rc.next();
     }
 

@@ -318,6 +318,23 @@ public final class BootUiApiContractCatalog {
                             "toolCount", JsonType.INTEGER,
                             "tools", JsonType.ARRAY)),
             read(
+                    "tailscale-access",
+                    "/tailscale-access",
+                    fields(
+                            "enabled", JsonType.BOOLEAN,
+                            "configuredMode", JsonType.STRING,
+                            "overridden", JsonType.BOOLEAN,
+                            "canToggle", JsonType.BOOLEAN,
+                            "vetoed", JsonType.BOOLEAN,
+                            "locked", JsonType.BOOLEAN,
+                            "request", JsonType.OBJECT,
+                            "allowedUserCount", JsonType.INTEGER,
+                            "allowedUsers", JsonType.ARRAY,
+                            "readiness", JsonType.ARRAY,
+                            "refusals", JsonType.OBJECT,
+                            "port", JsonType.INTEGER,
+                            "apiPath", JsonType.STRING)),
+            read(
                     "cli",
                     "/cli",
                     fields(
@@ -1051,6 +1068,7 @@ public final class BootUiApiContractCatalog {
         all(actions, "rest-client-trace.clear", "rest-client-trace", "POST", "/rest-client-trace/clear");
         all(actions, "rest-client-trace.recording", "rest-client-trace", "POST", "/rest-client-trace/recording");
         all(actions, "mcp-server.toggle", "mcp-server", "POST", "/mcp-server/toggle");
+        all(actions, "tailscale-access.toggle", "tailscale-access", "POST", "/tailscale-access/toggle");
         all(actions, "activity.use-existing-datasource", "activity", "POST", "/activity/use-existing-datasource");
         all(actions, "activity.clear-recording", "activity", "POST", "/activity/journal/clear");
         all(actions, "email.clear", "email", "DELETE", "/email");

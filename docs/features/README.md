@@ -28,7 +28,7 @@ destinations in a new tab. BootUI does not send application diagnostics with eit
 | [Services](./services.md) | Scheduled Tasks · REST Client · Fault Tolerance · WebSockets · AI Framework · Cache · Email · Kafka · RabbitMQ · JMS | What is my app talking to? |
 | [Diagnostics](./diagnostics.md) | Traces · Log Tail · Exceptions · HTTP Exchanges · HTTP Probe | Why did that request fail? |
 | [Instrumentation](./java-agent.md) | Java Agent · Code Paths · Code Inventory · Side Effects | Did my change run? Where does the handler's time go? What did my route start? |
-| [Developer tools](./developer-tools.md) | MCP Server · Command Line · Maven Dashboard · Spring DevTools · Dev Services | What is my toolchain doing locally? |
+| [Developer tools](./developer-tools.md) | MCP Server · Command Line · Tailscale Access · Maven Dashboard · Spring DevTools · Dev Services | What is my toolchain doing locally? |
 
 ## Home
 

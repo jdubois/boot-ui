@@ -9,6 +9,9 @@ engine, the same console, and the same JSON contract, so what you learn on one c
 | Spring WebFlux | Every panel except **HTTP Sessions**.               | [WebFlux setup](./setup/webflux.md) |
 | Quarkus        | Most panels — see [below](#what-is-not-on-quarkus). | [Quarkus setup](./setup/quarkus.md) |
 
+**Unreleased**: [Tailscale Access](features/developer-tools.md#tailscale-access) is available on Spring MVC,
+WebFlux and both Quarkus JVM lines, not in the latest release or the Quarkus native console.
+
 ## Startup compatibility
 
 BootUI targets **Spring Boot 4.0+ within the 4.x line** with Spring Framework 7, and **Quarkus 3.33+ within
@@ -87,7 +90,7 @@ scripts read it too.
 
 The PostgreSQL, MySQL, and Oracle panels behave differently, because
 they are vendor-specific. Without that vendor's JDBC driver on the runtime classpath they do not appear at all, so a
-manifest can legitimately carry 62 panels rather than the 65 in the catalog.
+manifest can legitimately carry 63 panels rather than the 66 in the catalog.
 
 Maven Dashboard and Maven Build need a local Maven checkout on the JVM.
 
