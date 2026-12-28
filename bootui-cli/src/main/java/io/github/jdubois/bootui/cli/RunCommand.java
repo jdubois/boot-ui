@@ -51,11 +51,11 @@ final class RunCommand {
                         CliEngine.Option.flag("--no-mcp", "Keep the local MCP server off.", value -> run.noMcp = value))
                 .addOption(CliEngine.Option.flag(
                         "--tailscale",
-                        "Share the entire dev app via foreground Tailscale Serve on HTTPS 8443. Requires the configured identity guard.",
+                        "Share the entire dev app via foreground Tailscale Serve on HTTPS 8443. Requires configured access and allowed users.",
                         value -> run.tailscale = value))
                 .addOption(CliEngine.Option.flag(
                         "--no-tailscale",
-                        "Veto enabling an inactive guard for this launch; never change existing routes.",
+                        "Keep Tailscale access off for this launch, without changing routes.",
                         value -> run.noTailscale = value))
                 .addOption(CliEngine.Option.string(
                         "--off",
@@ -319,7 +319,7 @@ final class RunCommand {
                     serve.close();
                     sharedApplication = null;
                     out.println(
-                            "Stopped this launch's Serve route. The guard stays locked until the application exits.");
+                            "Stopped this launch's Serve route. The access setting stays locked until the application exits.");
                     out.flush();
                 }
                 if (serve != null) serve.checkRunning();

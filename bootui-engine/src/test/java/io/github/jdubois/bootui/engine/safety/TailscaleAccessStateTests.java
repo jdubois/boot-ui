@@ -27,8 +27,9 @@ class TailscaleAccessStateTests {
         var vetoed = new TailscaleAccessState("AUTO", users, "OFF", hosts);
         assertThat(vetoed.toggle(local, true)).isFalse();
         assertThat(vetoed.enabled()).isFalse();
-        assertThatThrownBy(() -> new TailscaleAccessState("ON", users, "OFF", hosts))
-                .isInstanceOf(IllegalStateException.class);
+        var forcedOff = new TailscaleAccessState("ON", users, "OFF", hosts);
+        assertThat(forcedOff.enabled()).isFalse();
+        assertThat(forcedOff.toggle(local, true)).isFalse();
         assertThatThrownBy(() -> new TailscaleAccessState("AUTO", users, hosts.get(0), hosts))
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> new TailscaleAccessState("ON", List.of(), hosts.get(0), hosts))
@@ -40,7 +41,7 @@ class TailscaleAccessStateTests {
     @Test
     void localListAndChangesRequireLoopbackWithoutMarkers() {
         for (var request : List.of(
-                new TailscaleAccessState.Request(TailnetIdentity.UNKNOWN, "127.0.0.1"),
+                new TailscaleAccessState.Request(TailnetIdentity.PROXY, "127.0.0.1"),
                 new TailscaleAccessState.Request(TailnetIdentity.UNMARKED, "192.0.2.1"),
                 new TailscaleAccessState.Request(TailnetIdentity.UNMARKED, null))) {
             assertThat(state.toggle(request, true)).isFalse();
@@ -53,7 +54,6 @@ class TailscaleAccessStateTests {
         var status = state.status(local, settings, policy(ValueExposure.FULL));
         assertThat(status.overridden()).isTrue();
         assertThat(status.allowedUsers()).containsExactly("local@example.org");
-        assertThat(status.refusals().byReason()).containsEntry("TOGGLE_REFUSED", 3L);
         assertThat(state.status(local, settings, policy(ValueExposure.MASKED)).allowedUsers())
                 .containsExactly("******");
         assertThat(state.status(local, settings, policy(ValueExposure.METADATA_ONLY))
@@ -62,17 +62,90 @@ class TailscaleAccessStateTests {
     }
 
     @Test
-    void retainsOnlyTheLastFiftyRefusalsWithoutQueryData() {
+    void unlistedIdentityRequiresFullExposureAtCaptureAndLocalDisplay() {
+        var full = new TailscaleAccessState("ON", List.of(), null, List.of(), () -> ValueExposure.FULL);
+        var identity = TailnetIdentity.from(List.of("Tailscale-User-Login"), key -> List.of("other@example.org"));
+        full.refused(identity, full.rejection(identity), "GET", "/bootui");
+        assertThat(full.status(local, settings, policy(ValueExposure.FULL))
+                        .accessLog()
+                        .recent()
+                        .get(0)
+                        .login())
+                .isEqualTo("other@example.org");
+        assertThat(full.status(local, settings, policy(ValueExposure.MASKED))
+                        .accessLog()
+                        .recent()
+                        .get(0)
+                        .login())
+                .isEqualTo("******");
+        var remote = new TailscaleAccessState.Request(identity, "127.0.0.1");
+        assertThat(full.status(remote, settings, policy(ValueExposure.FULL))
+                        .accessLog()
+                        .recent()
+                        .get(0)
+                        .login())
+                .isEqualTo("******");
+        var tooLong = TailnetIdentity.from(List.of("Tailscale-User-Login"), key -> List.of("x".repeat(255)));
+        full.refused(tooLong, full.rejection(tooLong), "GET", "/bootui");
+        assertThat(full.status(local, settings, policy(ValueExposure.FULL))
+                        .accessLog()
+                        .recent()
+                        .get(0)
+                        .login())
+                .isEqualTo("******");
+    }
+
+    @Test
+    void accessCountsAreIndependentOfTheOperationResult() {
         state.toggle(local, true);
-        var denial = state.rejection(TailnetIdentity.UNKNOWN);
-        for (int i = 0; i < 60; i++) state.refused(denial, "GET", "/dev/api/" + i + "?private=value");
-        var refusals =
-                state.status(local, settings, policy(ValueExposure.MASKED)).refusals();
-        assertThat(refusals.byReason()).containsEntry("NO_TAILNET_IDENTITY", 60L);
-        assertThat(refusals.recent()).hasSize(50);
-        assertThat(refusals.recent().get(0).path()).isEqualTo("/dev/api/59");
-        assertThat(refusals.recent().get(49).path()).isEqualTo("/dev/api/10");
-        assertThat(refusals.toString()).doesNotContain("private");
+        var login = TailnetIdentity.from(List.of("Tailscale-User-Login"), key -> List.of("local@example.org"));
+        for (int code : List.of(204, 302, 400, 401, 403, 404, 409, 500)) {
+            state.responded(login, "GET", "/bootui/api/overview", code);
+        }
+        var log = state.status(local, settings, policy(ValueExposure.MASKED)).accessLog();
+        assertThat(log.allowed()).isEqualTo(6);
+        assertThat(log.denied()).isEqualTo(2);
+    }
+
+    @Test
+    void retainsTheLastFiftyDecisionsButCountsAllAndRedactsBeforeDisplay() {
+        state.toggle(local, true);
+        var user = TailnetIdentity.from(List.of("Tailscale-User-Login"), key -> List.of("local@example.org"));
+        var other = TailnetIdentity.from(List.of("Tailscale-User-Login"), key -> List.of("other@example.org"));
+        for (int i = 0; i < 60; i++)
+            state.refused(other, state.rejection(other), "GET", "/dev/api/other@example.org?private=value");
+        state.responded(user, "POST", "/dev/api/tailscale-access/toggle", 403);
+        state.responded(user, "GET", "/dev/api/panels", 401);
+        state.responded(user, "GET", "/dev/api/overview", 200);
+        state.responded(TailnetIdentity.UNMARKED, "GET", "/dev/api/tailscale-access", 200);
+        var log = state.status(local, settings, policy(ValueExposure.FULL)).accessLog();
+        assertThat(log.allowed()).isOne();
+        assertThat(log.denied()).isEqualTo(62);
+        assertThat(log.byReason())
+                .containsEntry("TAILNET_USER_NOT_ALLOWED", 60L)
+                .containsEntry("TOGGLE_REFUSED", 1L);
+        assertThat(log.recent()).hasSize(50);
+        assertThat(log.recent().get(0).login()).isEqualTo("local@example.org");
+        assertThat(log.recent().get(1).reason()).isEqualTo("AUTHENTICATION_REQUIRED");
+        assertThat(log.recent().get(49).path()).isEqualTo("/dev/api/{value}");
+        assertThat(log.toString()).doesNotContain("private", "other@example.org");
+        var remote = new TailscaleAccessState.Request(user, "127.0.0.1");
+        assertThat(state.status(remote, settings, policy(ValueExposure.FULL))
+                        .accessLog()
+                        .toString())
+                .doesNotContain("@");
+        assertThat(state.status(local, settings, policy(ValueExposure.MASKED))
+                        .accessLog()
+                        .recent()
+                        .get(0)
+                        .login())
+                .isEqualTo("******");
+        assertThat(state.status(local, settings, policy(ValueExposure.METADATA_ONLY))
+                        .accessLog()
+                        .recent()
+                        .get(0)
+                        .login())
+                .isNull();
     }
 
     private static ExposurePolicy policy(ValueExposure value) {

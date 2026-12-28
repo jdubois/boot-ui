@@ -331,7 +331,7 @@ public final class BootUiApiContractCatalog {
                             "allowedUserCount", JsonType.INTEGER,
                             "allowedUsers", JsonType.ARRAY,
                             "readiness", JsonType.ARRAY,
-                            "refusals", JsonType.OBJECT,
+                            "accessLog", JsonType.OBJECT,
                             "port", JsonType.INTEGER,
                             "apiPath", JsonType.STRING)),
             read(

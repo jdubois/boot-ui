@@ -11,22 +11,33 @@ public final class TailnetIdentity {
     private static final String LOGIN = "Tailscale-User-Login";
     private static final String PREFIX = "=?utf-8?q?";
     private static final int MAX_LENGTH = 4096;
-    public static final TailnetIdentity UNMARKED = new TailnetIdentity(false, false, false, null);
-    public static final TailnetIdentity UNKNOWN = new TailnetIdentity(true, false, false, null);
-    private final boolean marked;
-    private final boolean tailscale;
-    private final boolean funnel;
+    public static final TailnetIdentity UNMARKED = new TailnetIdentity(Origin.DIRECT, null);
+    public static final TailnetIdentity PROXY = new TailnetIdentity(Origin.PROXY, null);
+    public static final TailnetIdentity FORWARDED_PAIR = new TailnetIdentity(Origin.FORWARDED_PAIR, null);
+    public static final TailnetIdentity UNKNOWN = new TailnetIdentity(Origin.UNKNOWN, null);
+
+    private enum Origin {
+        DIRECT,
+        PROXY,
+        FORWARDED_PAIR,
+        UNKNOWN,
+        TAILSCALE_FUNNEL,
+        TAILSCALE_NO_IDENTITY,
+        TAILSCALE_SERVE
+    }
+
+    private final Origin origin;
     private final String login;
 
-    private TailnetIdentity(boolean marked, boolean tailscale, boolean funnel, String login) {
-        this.marked = marked;
-        this.tailscale = tailscale;
-        this.funnel = funnel;
+    private TailnetIdentity(Origin origin, String login) {
+        this.origin = origin;
         this.login = login;
     }
 
     public static TailnetIdentity from(Iterable<String> names, Function<String, ? extends Collection<String>> values) {
         boolean proxy = false;
+        boolean forwardedFor = false;
+        boolean forwardedHost = false;
         boolean tailscale = false;
         boolean funnel = false;
         String loginHeader = null;
@@ -40,28 +51,40 @@ public final class TailnetIdentity {
                     duplicate = loginHeader != null;
                     loginHeader = name;
                 }
-            } else if ("Forwarded".equalsIgnoreCase(name)
-                    || "X-Forwarded-For".equalsIgnoreCase(name)
-                    || "X-Forwarded-Host".equalsIgnoreCase(name)) {
+            } else if ("X-Forwarded-For".equalsIgnoreCase(name)) {
+                forwardedFor = true;
+            } else if ("X-Forwarded-Host".equalsIgnoreCase(name)) {
+                forwardedHost = true;
+            } else if ("Forwarded".equalsIgnoreCase(name)) {
                 proxy = true;
             }
         }
-        if (!tailscale && !proxy) return UNMARKED;
+        // Tagged Serve clients can lack every Tailscale header. The forwarding pair is not proof
+        // of identity, but denying it avoids reopening anonymous access when the switch goes OFF.
+        if (!tailscale) {
+            if (forwardedFor && forwardedHost) return FORWARDED_PAIR;
+            return proxy || forwardedFor || forwardedHost ? PROXY : UNMARKED;
+        }
+        if (funnel) return new TailnetIdentity(Origin.TAILSCALE_FUNNEL, null);
         String login = null;
-        if (loginHeader != null && !duplicate && !funnel) {
+        if (loginHeader != null && !duplicate) {
             var entries = values.apply(loginHeader);
             if (entries != null && entries.size() == 1)
                 login = decode(entries.iterator().next());
         }
-        return new TailnetIdentity(true, tailscale, funnel, login);
+        return new TailnetIdentity(login == null ? Origin.TAILSCALE_NO_IDENTITY : Origin.TAILSCALE_SERVE, login);
     }
 
     public boolean marked() {
-        return marked;
+        return origin != Origin.DIRECT;
+    }
+
+    public boolean possibleServe() {
+        return marked() && origin != Origin.PROXY;
     }
 
     public boolean funnel() {
-        return funnel;
+        return origin == Origin.TAILSCALE_FUNNEL;
     }
 
     String login() {
@@ -69,10 +92,11 @@ public final class TailnetIdentity {
     }
 
     public String origin(boolean local) {
-        if (funnel) return "TAILSCALE_FUNNEL";
-        if (tailscale) return login == null ? "TAILSCALE_NO_IDENTITY" : "TAILSCALE_SERVE";
-        if (marked) return "PROXY";
-        return local ? "DIRECT" : "REMOTE";
+        return switch (origin) {
+            case DIRECT -> local ? "DIRECT" : "REMOTE";
+            case PROXY, FORWARDED_PAIR, UNKNOWN -> "PROXY";
+            default -> origin.name();
+        };
     }
 
     private static String decode(String raw) {

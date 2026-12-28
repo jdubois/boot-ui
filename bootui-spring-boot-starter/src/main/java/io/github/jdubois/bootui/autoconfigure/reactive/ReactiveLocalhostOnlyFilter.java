@@ -111,11 +111,12 @@ public class ReactiveLocalhostOnlyFilter extends AbstractReactiveBootUiFilter im
                 request.getURI().getScheme());
 
         var identity = ReactivePeerAddress.identity(request);
+        String path = pathWithinApplication(request);
         LocalhostGuardDecision decision =
                 guard.decide(guardRequest, configSupport.buildConfig(log), tailscale, identity);
 
         if (decision instanceof Reject reject) {
-            tailscale.refused(reject, guardRequest.method(), request.getPath().value());
+            tailscale.refused(identity, reject, guardRequest.method(), path);
             logRejection(reject, request);
             // Not escaped: mirrors LocalhostOnlyFilter.reject(...), the message is an engine-owned
             // fixed string, never attacker-controlled input.
@@ -129,6 +130,13 @@ public class ReactiveLocalhostOnlyFilter extends AbstractReactiveBootUiFilter im
                 .put(
                         TailscaleAccessState.REQUEST,
                         new TailscaleAccessState.Request(identity, guardRequest.remoteAddr()));
+        if (TailscaleAccessState.observesResponse(identity, guardRequest.method(), path)) {
+            exchange.getResponse().beforeCommit(() -> {
+                var status = exchange.getResponse().getStatusCode();
+                tailscale.responded(identity, guardRequest.method(), path, status == null ? 200 : status.value());
+                return Mono.empty();
+            });
+        }
         return chain.filter(exchange);
     }
 
@@ -147,7 +155,7 @@ public class ReactiveLocalhostOnlyFilter extends AbstractReactiveBootUiFilter im
 
     private void logRejection(Reject reject, ServerHttpRequest request) {
         switch (reject.reason()) {
-            case FUNNEL_REQUEST, NO_TAILNET_IDENTITY, TAILNET_USER_NOT_ALLOWED ->
+            case AMBIGUOUS_PROXY, TAILSCALE_DISABLED, FUNNEL_REQUEST, NO_TAILNET_IDENTITY, TAILNET_USER_NOT_ALLOWED ->
                 log.debug("BootUI rejected a proxied request: {}", reject.reason());
             case NON_LOOPBACK_SOURCE ->
                 log.warn(

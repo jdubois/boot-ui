@@ -24,9 +24,19 @@ public final class TailscaleAccessContract {
         var status = probe.get(ROOT);
         assertThat(status.status()).isEqualTo(200);
         assertThat(status.json().path("canToggle").asBoolean(true)).isFalse();
+        assertThat(status.json().path("enabled").asBoolean(true)).isFalse();
+        assertThat(probe.get(ROOT, Map.of("Tailscale-User-Login", "developer@example.org"))
+                        .status())
+                .isEqualTo(403);
         var denied = probe.request("POST", ROOT + "/toggle", writeHeaders(probe), "{\"enabled\":true}");
         assertThat(denied.status()).isEqualTo(403);
         assertThat(denied.json().path("panel").asText()).isEqualTo("tailscale-access");
+        assertThat(probe.get(ROOT)
+                        .json()
+                        .at("/accessLog/byReason/TOGGLE_REFUSED")
+                        .asLong())
+                .isEqualTo(
+                        status.json().at("/accessLog/byReason/TOGGLE_REFUSED").asLong() + 1);
     }
 
     static Map<String, String> writeHeaders(BootUiHttpProbe probe) {
@@ -42,8 +52,11 @@ public final class TailscaleAccessContract {
         assertThat(direct.status()).isEqualTo(200);
         assertThat(direct.json().path("canToggle").asBoolean()).isTrue();
         assertThat(direct.json().at("/request/origin").asText()).isEqualTo("DIRECT");
-        assertThat(direct.json().at("/refusals/byReason/FUNNEL_REQUEST").asLong())
-                .isPositive();
+        var log = direct.json().path("accessLog");
+        assertThat(log.at("/byReason/FUNNEL_REQUEST").asLong()).isOne();
+        assertThat(log.path("allowed").asLong()).isEqualTo(2);
+        assertThat(log.path("denied").asLong()).isEqualTo(7);
+        assertThat(log.path("recent").toString()).doesNotContain("@example.org");
         var proxied = probe.get(ROOT, admitted);
         assertThat(proxied.status()).isEqualTo(200);
         assertThat(proxied.json().path("allowedUserCount").asInt()).isEqualTo(1);
@@ -57,6 +70,10 @@ public final class TailscaleAccessContract {
         assertThat(denied.status()).isEqualTo(403);
         assertThat(denied.json().path("error").asText())
                 .isEqualTo("Change this from the machine that runs the application.");
+        var afterToggle = probe.get(ROOT).json().path("accessLog");
+        assertThat(afterToggle.path("allowed").asLong()).isEqualTo(3);
+        assertThat(afterToggle.at("/recent/0/reason").asText()).isEqualTo("TOGGLE_REFUSED");
+        assertThat(afterToggle.at("/recent/1/allowed").asBoolean()).isTrue();
         var marker = Map.of("X-Forwarded-For", "192.0.2.1");
         assertThat(probe.get(ROOT, marker).status()).isEqualTo(403);
         try {
@@ -64,6 +81,14 @@ public final class TailscaleAccessContract {
             assertThat(off.status()).isEqualTo(200);
             assertThat(off.json().path("overridden").asBoolean()).isTrue();
             assertThat(probe.get(ROOT, marker).status()).isEqualTo(200);
+            var refused = probe.get(ROOT, admitted);
+            assertThat(refused.status()).isEqualTo(403);
+            assertThat(refused.json().path("error").asText()).isEqualTo("BootUI Tailscale access is off.");
+            assertThat(probe.get(ROOT, Map.of("Tailscale-Funnel-Request", "?1")).status())
+                    .isEqualTo(403);
+            var whileOff = probe.get(ROOT).json().path("accessLog");
+            assertThat(whileOff.at("/recent/0/reason").asText()).isEqualTo("FUNNEL_REQUEST");
+            assertThat(whileOff.at("/recent/1/reason").asText()).isEqualTo("TAILSCALE_DISABLED");
             assertThat(probe.request("POST", ROOT + "/toggle", proxy, "{\"enabled\":true}")
                             .status())
                     .isEqualTo(403);

@@ -253,14 +253,16 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMappi
 public class BootUiEngineConfiguration {
 
     @Bean
-    TailscaleAccessState bootUiTailscaleAccessState(BootUiProperties properties, Environment environment) {
+    TailscaleAccessState bootUiTailscaleAccessState(
+            BootUiProperties properties, Environment environment, BootUiExposure exposure) {
         BootUiRun launch = BootUiRun.from(environment);
         var settings = properties.getTailscale();
         return new TailscaleAccessState(
                 settings.getEnabled().name(),
                 List.of(settings.getAllowedUsers()),
                 launch == null ? null : launch.getSource().tailscale(),
-                List.of(properties.getAllowedHosts()));
+                List.of(properties.getAllowedHosts()),
+                exposure::valueExposure);
     }
 
     /**

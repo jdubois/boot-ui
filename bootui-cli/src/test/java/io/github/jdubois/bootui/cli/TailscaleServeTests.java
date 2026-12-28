@@ -45,13 +45,13 @@ class TailscaleServeTests {
         Path binary = directory.resolve("tailscale");
         Files.writeString(binary, """
                 #!/bin/sh
-                cd "$(dirname "$0")" || exit 1
+                cd "${0%/*}" || exit 1
                 case "$*" in
                   'status --json --peers=false') echo '{"BackendState":"Running","Self":{"DNSName":"app.example.ts.net."}}' ;;
-                  'serve status --json') if test -f active; then cat config; else echo '{}'; fi ;;
+                  'serve status --json') if test -f active; then while IFS= read -r line; do printf '%s\\n' "$line"; done < config; else echo '{}'; fi ;;
                   'serve --https=8443 http://127.0.0.1:8181')
                     trap 'rm -f active; exit 0' TERM INT
-                    touch active
+                    : > active
                     while :; do sleep 0.1; done ;;
                   *) exit 2 ;;
                 esac

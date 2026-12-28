@@ -11,6 +11,15 @@ public final class ForwardedPeerContract {
     private ForwardedPeerContract() {}
 
     public static void verify(String baseUrl) {
+        var localProbe = new BootUiHttpProbe(baseUrl);
+        for (var headers :
+                java.util.List.of(Map.of("X-Forwarded-For", "192.0.2.1"), Map.of("X-Forwarded-Host", "localhost"))) {
+            assertThat(localProbe.get("/bootui/api/overview", headers).status()).isEqualTo(200);
+        }
+        var paired = localProbe.get(
+                "/bootui/api/overview", Map.of("X-Forwarded-For", "192.0.2.1", "X-Forwarded-Host", "localhost"));
+        assertThat(paired.status()).isEqualTo(403);
+        assertThat(paired.json().path("error").asText()).contains("X-Forwarded-For and X-Forwarded-Host");
         var source = BootUiRawHttpProbe.nonLoopbackSource();
         assumeTrue(source.isPresent(), "A real non-loopback local interface is required");
         var probe = new BootUiRawHttpProbe(baseUrl);

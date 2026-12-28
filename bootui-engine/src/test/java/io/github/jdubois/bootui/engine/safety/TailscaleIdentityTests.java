@@ -65,7 +65,7 @@ class TailscaleIdentityTests {
     }
 
     @Test
-    void presenceAloneTightensAccessOnlyWhenOn() {
+    void disabledAccessAlwaysRefusesTailscaleAndFunnelButPreservesOrdinaryProxyAccess() {
         for (String header : List.of("forwarded", "X-FORWARDED-FOR", "X-Forwarded-Host", "tailscale-Unknown")) {
             var marked = identity(Map.of(header, List.of("")));
             assertThat(state.rejection(marked).reason()).isEqualTo(Reason.NO_TAILNET_IDENTITY);
@@ -75,8 +75,18 @@ class TailscaleIdentityTests {
         assertThat(state.rejection(identity(Map.of("X-Forwarded-Proto", List.of("https")))))
                 .isNull();
         for (String mode : List.of("OFF", "AUTO")) {
-            assertThat(new TailscaleAccessState(mode, List.of()).rejection(funnel))
+            var off = new TailscaleAccessState(mode, List.of(USER));
+            assertThat(off.rejection(funnel).reason()).isEqualTo(Reason.FUNNEL_REQUEST);
+            assertThat(off.rejection(login(USER)).reason()).isEqualTo(Reason.TAILSCALE_DISABLED);
+            assertThat(off.rejection(identity(Map.of("TAILSCALE-User-Name", List.of(""))))
+                            .reason())
+                    .isEqualTo(Reason.TAILSCALE_DISABLED);
+            assertThat(off.rejection(identity(Map.of("X-Forwarded-For", List.of(""), "X-Forwarded-Host", List.of(""))))
+                            .reason())
+                    .isEqualTo(Reason.AMBIGUOUS_PROXY);
+            assertThat(off.rejection(identity(Map.of("X-Forwarded-For", List.of("192.0.2.1")))))
                     .isNull();
+            assertThat(off.rejection(TailnetIdentity.UNMARKED)).isNull();
         }
     }
 

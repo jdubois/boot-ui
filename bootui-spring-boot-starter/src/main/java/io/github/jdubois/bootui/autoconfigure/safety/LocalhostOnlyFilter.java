@@ -100,9 +100,11 @@ public class LocalhostOnlyFilter extends AbstractBootUiFilter {
             var values = raw.getHeaders(name);
             return values == null ? null : Collections.list(values);
         });
-        return !observed.marked() && Boolean.TRUE.equals(raw.getAttribute(ServletPeerAddress.PROXY_MARKER))
-                ? TailnetIdentity.UNKNOWN
-                : observed;
+        if (!observed.possibleServe()
+                && raw.getAttribute(ServletPeerAddress.PROXY_MARKER) instanceof TailnetIdentity original) {
+            return original;
+        }
+        return observed;
     }
 
     public boolean permitsDeveloperPage(HttpServletRequest request) {
@@ -141,11 +143,12 @@ public class LocalhostOnlyFilter extends AbstractBootUiFilter {
                 request.getScheme());
 
         var identity = identity(request);
+        String path = pathWithinApplication(request);
         LocalhostGuardDecision decision =
                 guard.decide(guardRequest, configSupport.buildConfig(log), tailscale, identity);
 
         if (decision instanceof Reject reject) {
-            tailscale.refused(reject, guardRequest.method(), request.getRequestURI());
+            tailscale.refused(identity, reject, guardRequest.method(), path);
             logRejection(reject, request);
             reject(response, reject.message());
             return;
@@ -156,12 +159,16 @@ public class LocalhostOnlyFilter extends AbstractBootUiFilter {
         }
         request.setAttribute(
                 TailscaleAccessState.REQUEST, new TailscaleAccessState.Request(identity, guardRequest.remoteAddr()));
-        chain.doFilter(request, response);
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            tailscale.responded(identity, guardRequest.method(), path, response.getStatus());
+        }
     }
 
     private void logRejection(Reject reject, HttpServletRequest request) {
         switch (reject.reason()) {
-            case FUNNEL_REQUEST, NO_TAILNET_IDENTITY, TAILNET_USER_NOT_ALLOWED ->
+            case AMBIGUOUS_PROXY, TAILSCALE_DISABLED, FUNNEL_REQUEST, NO_TAILNET_IDENTITY, TAILNET_USER_NOT_ALLOWED ->
                 log.debug("BootUI rejected a proxied request: {}", reject.reason());
             case NON_LOOPBACK_SOURCE ->
                 log.warn(

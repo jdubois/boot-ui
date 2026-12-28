@@ -26,8 +26,8 @@ import java.util.Set;
  *       configured trusted CIDR range, or equal an auto-detected container gateway when the
  *       {@link GatewayTrust} mode permits it. The peer address is always the real socket address,
  *       never a forwarded header.</li>
- *   <li><strong>Optional Tailscale restriction</strong> — marked requests must carry an allowed login.
- *       A successful check never changes the trust decision for the socket peer.</li>
+ *   <li><strong>Tailscale access</strong> — detected Serve requests require opt-in and an allowed login.
+ *       Funnel is always refused. No identity changes the trust decision for the socket peer.</li>
  *   <li><strong>Host allow-list (DNS-rebinding defense)</strong> — when a {@code Host} header is
  *       present it must parse as a well-formed {@code host[:port]} authority <em>and</em> resolve to
  *       a built-in loopback name or a configured allow-list entry. A present but malformed value (for

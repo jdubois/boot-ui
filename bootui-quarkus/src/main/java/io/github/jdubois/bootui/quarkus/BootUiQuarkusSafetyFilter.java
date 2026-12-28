@@ -137,7 +137,7 @@ public class BootUiQuarkusSafetyFilter {
         LocalhostGuardDecision decision = guard.decide(request, buildConfig(), tailscale, identity);
 
         if (decision instanceof Reject reject) {
-            tailscale.refused(reject, request.method(), rc.normalizedPath());
+            tailscale.refused(identity, reject, request.method(), rc.normalizedPath());
             logRejection(reject, rc);
             reject(rc, reject.message());
             return;
@@ -147,6 +147,11 @@ public class BootUiQuarkusSafetyFilter {
             warnTrustedGatewayOnce(allow.trustedGateway());
         }
         rc.put(TailscaleAccessState.REQUEST, new TailscaleAccessState.Request(identity, request.remoteAddr()));
+        if (TailscaleAccessState.observesResponse(identity, request.method(), rc.normalizedPath())) {
+            String path = rc.normalizedPath();
+            rc.addHeadersEndHandler(ignored -> tailscale.responded(
+                    identity, request.method(), path, rc.response().getStatusCode()));
+        }
         rc.next();
     }
 
@@ -404,7 +409,7 @@ public class BootUiQuarkusSafetyFilter {
         HttpServerRequest request = rc.request();
         String path = rc.normalizedPath();
         switch (reject.reason()) {
-            case FUNNEL_REQUEST, NO_TAILNET_IDENTITY, TAILNET_USER_NOT_ALLOWED ->
+            case AMBIGUOUS_PROXY, TAILSCALE_DISABLED, FUNNEL_REQUEST, NO_TAILNET_IDENTITY, TAILNET_USER_NOT_ALLOWED ->
                 LOG.debugf("BootUI rejected a proxied request: %s", reject.reason());
             case NON_LOOPBACK_SOURCE ->
                 LOG.warnf("BootUI rejected non-loopback request from %s to %s", rawPeerAddress(request), path);

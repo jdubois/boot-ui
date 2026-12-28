@@ -15,7 +15,7 @@ public record TailscaleAccessStatus(
         int allowedUserCount,
         List<String> allowedUsers,
         List<Readiness> readiness,
-        Refusals refusals,
+        AccessLog accessLog,
         int port,
         String apiPath) {
     public TailscaleAccessStatus {
@@ -27,10 +27,10 @@ public record TailscaleAccessStatus(
 
     public record Readiness(String id, String severity, String message, String fix) {}
 
-    public record Refusal(long time, String method, String path, String reason) {}
+    public record AccessEvent(long time, String login, String method, String path, boolean allowed, String reason) {}
 
-    public record Refusals(Map<String, Long> byReason, List<Refusal> recent) {
-        public Refusals {
+    public record AccessLog(long allowed, long denied, Map<String, Long> byReason, List<AccessEvent> recent) {
+        public AccessLog {
             byReason = DtoCollections.immutableCopy(byReason);
             recent = DtoCollections.immutableCopy(recent);
         }

@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.autoconfigure;
 
 import io.github.jdubois.bootui.autoconfigure.safety.ServletPeerAddress;
+import io.github.jdubois.bootui.engine.safety.TailnetIdentity;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
 import org.apache.catalina.Engine;
@@ -53,10 +54,12 @@ public class BootUiTomcatPeerAutoConfiguration {
         public void invoke(Request request, Response response) throws IOException, ServletException {
             // Unlike getRemoteAddr(), getPeerAddr() is not rewritten by RemoteIpValve or PROXY protocol.
             request.setAttribute(ServletPeerAddress.ATTRIBUTE, request.getPeerAddr());
-            if (request.getHeader("X-Forwarded-For") != null
-                    || request.getHeader("X-Forwarded-Host") != null
-                    || request.getHeader("Forwarded") != null) {
-                request.setAttribute(ServletPeerAddress.PROXY_MARKER, Boolean.TRUE);
+            boolean forwardedFor = request.getHeader("X-Forwarded-For") != null;
+            boolean forwardedHost = request.getHeader("X-Forwarded-Host") != null;
+            if (forwardedFor || forwardedHost || request.getHeader("Forwarded") != null) {
+                request.setAttribute(
+                        ServletPeerAddress.PROXY_MARKER,
+                        forwardedFor && forwardedHost ? TailnetIdentity.FORWARDED_PAIR : TailnetIdentity.PROXY);
             }
             getNext().invoke(request, response);
         }

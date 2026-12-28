@@ -20,7 +20,8 @@ final class QuarkusTailscale {
                 config.getOptionalValues("bootui.tailscale.allowed-users", String.class)
                         .orElse(List.of()),
                 launch == null ? null : launch.tailscale(),
-                config.getOptionalValues("bootui.allowed-hosts", String.class).orElse(List.of()));
+                config.getOptionalValues("bootui.allowed-hosts", String.class).orElse(List.of()),
+                new QuarkusExposurePolicy(config)::valueExposure);
     }
 
     static TailnetIdentity identity(HttpServerRequest request) {
