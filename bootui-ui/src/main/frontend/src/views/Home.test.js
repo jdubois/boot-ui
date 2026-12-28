@@ -44,12 +44,25 @@ async function openTopic(wrapper, section, topic) {
 
 afterEach(() => {
   wrappers.splice(0).forEach((wrapper) => wrapper.unmount())
+  document.head.querySelector('meta[name="bootui-application-path"]')?.remove()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
 describe('Home decision guides', () => {
+  it('links to the application root from the Home header', async () => {
+    const {wrapper} = await mountHome()
+    expect(wrapper.get('.panel-header a[href="/"]').text()).toBe('Application homepage')
+  })
+
+  it('keeps the injected application root available inside a guide', async () => {
+    document.head.insertAdjacentHTML('beforeend', '<meta content="/host/" name="bootui-application-path" />')
+    const {wrapper} = await mountHome()
+    await openTopic(wrapper, 'understand', 'data')
+    expect(wrapper.get('.panel-header a[href="/host/"]').text()).toBe('Application homepage')
+  })
+
   it('places the Maven guide immediately before the agent guide', async () => {
     const {wrapper} = await mountHome()
     expect(wrapper.findAll('.home-guide-choice')).toHaveLength(7)

@@ -1,12 +1,14 @@
 <script setup>
 import {computed, inject, onActivated, onDeactivated, ref, useId, watch} from 'vue'
 import {useRouter} from 'vue-router'
+import {getBootUiApplicationPath} from '../utils/bootUiPath.js'
 import {homeAgentGuide, homeGuide, homePanelDescriptions, isVisibleHomePanel} from '../utils/homeGuide.js'
 import {createPanelLookup, resolveRouteTitle, routePanelState} from '../utils/panelNavigation.js'
 import {useCopyToClipboard} from '../utils/useCopyToClipboard.js'
 import PanelHeader from './components/PanelHeader.vue'
 
 const router = useRouter()
+const applicationPath = getBootUiApplicationPath()
 const manifest = inject('panels', ref(null))
 const active = ref(true)
 const guide = ref(null)
@@ -175,7 +177,14 @@ watch(sections, () => {
 
 <template>
   <div ref="guide" class="home-guide">
-    <PanelHeader icon="bi-house" title="Home" :loading="moving" @title-action="goBack(true)" />
+    <PanelHeader icon="bi-house" title="Home" :loading="moving" @title-action="goBack(true)">
+      <template #actions>
+        <a class="btn btn-outline-secondary btn-sm" :href="applicationPath">
+          <i class="bi bi-house-door me-1" aria-hidden="true"></i>
+          Application homepage
+        </a>
+      </template>
+    </PanelHeader>
 
     <div class="home-guide-stage" :aria-busy="moving">
       <Transition
