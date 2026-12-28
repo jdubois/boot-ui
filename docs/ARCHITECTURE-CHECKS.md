@@ -14,6 +14,11 @@ Adding a rule means adding one focused class plus a registry entry, which keeps 
 The rules, the scanner, and the base-package-discovery seam all live in the framework-neutral `bootui-engine` module,
 so the same ruleset runs unmodified on Spring and Quarkus.
 
+**Unreleased:** the [plain Java preview](FRAMEWORK-SUPPORT.md#plain-java-preview) is not in the latest release.
+It runs 15 checks: `ARCH-PKG-001`, `ARCH-MOD-001` and `ARCH-CODE-001`, `002`, `006`–`010`, `012`–`015`,
+`017` and `019`. They do not assume a container, proxy or logging bridge. `ARCH-CODE-019` considers only
+static fields. Architecture requires ArchUnit and an [application package](PROPERTIES.md#plain-java-preview).
+
 ::: tip Reading more than the preview
 `sampleViolations` is a ten-entry preview, not the full `violationCount`. **View violations**, or
 `GET <api>/architecture/rules/{id}/violations?scanId=...&offset=0&limit=100`, reads bounded sanitized details from the

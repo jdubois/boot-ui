@@ -350,6 +350,9 @@ application's own compiled classes. It evaluates package cycles, general coding 
 proxy heuristics (no field injection, correct layering, no self-invocation). See
 [ARCHITECTURE-CHECKS.md](../ARCHITECTURE-CHECKS.md) for the full catalogue.
 
+**Unreleased:** the latest release has no [plain Java console](../FRAMEWORK-SUPPORT.md#plain-java-preview).
+The preview runs only the framework-independent subset of these checks.
+
 The scan runs on demand and caches its last report. The results list shows only violating rules, sorted by severity and
 violation count. Treat it as a starting point that complements a project-specific ArchUnit suite. Coding-practice
 checks (`ARCH-CODE-*`) exclude classes positively identified as generated; see
@@ -792,6 +795,10 @@ plain-HTTP OIDC endpoints and current TLS-registry findings remain assessed. Qua
 ## Dependencies
 
 ![BootUI Dependencies panel](../images/bootui-vulnerabilities.webp)
+
+**Unreleased:** the [plain Java preview](../FRAMEWORK-SUPPORT.md#plain-java-preview) is not in the latest release.
+It reads the local classpath once per console run, without vulnerability scanning or triage. Nested JARs
+and manifest class paths are not expanded. The scanning options below apply to Spring Boot and Quarkus.
 
 The Dependencies advisor (`/#/dependencies`; the former `/#/vulnerabilities` route redirects here, and its REST
 endpoint, MCP tools, and `bootui.vulnerabilities.*` settings keep their names) shows the locally discovered dependency

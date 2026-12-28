@@ -1,5 +1,6 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {afterEach, describe, expect, it, vi} from 'vitest'
+import {ref} from 'vue'
 
 import Dependencies from './Dependencies.vue'
 
@@ -92,7 +93,7 @@ function report(
  * triage mutations are acknowledged without changing
  * the fixture. Each test supplies the next report to represent the server-side result.
  */
-async function mountWithReports(reports, props = {}) {
+async function mountWithReports(reports, props = {}, provide = {}) {
   let callIndex = 0
   const fetchMock = vi.fn((input, init) => {
     const url = typeof input === 'string' ? input : input.toString()
@@ -109,7 +110,7 @@ async function mountWithReports(reports, props = {}) {
   })
   vi.stubGlobal('fetch', fetchMock)
 
-  const wrapper = mount(Dependencies, {props})
+  const wrapper = mount(Dependencies, {props, global: {provide}})
   await flushPromises()
   return {wrapper, fetchMock}
 }
@@ -131,6 +132,21 @@ async function saveDecision(wrapper, state) {
 }
 
 describe('Dependencies', () => {
+  it('shows a standalone inventory without offering a remote scan or provider setup', async () => {
+    const snapshot = report([], 0, 'DISABLED', {scanningEnabled: false, scan: {message: 'Local inventory only.'}})
+    const {wrapper, fetchMock} = await mountWithReports(
+      [snapshot],
+      {panel: {readOnly: true}},
+      {
+        panels: ref({platform: 'standalone'})
+      }
+    )
+    expect(wrapper.text()).toContain('Local inventory only.')
+    expect(wrapper.text()).not.toMatch(/Scan dependencies with|Configure scanning provider|Severity breakdown/)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   afterEach(() => {
     document.cookie = 'XSRF-TOKEN=; Max-Age=0; path=/'
     vi.unstubAllGlobals()

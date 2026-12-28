@@ -8,7 +8,7 @@ import java.nio.file.Path;
  * What the Java Agent panel needs to know about this application, read once when its adapter builds the service.
  *
  * @param bootUiVersion this BootUI's version, the agent version to attach
- * @param stack {@link AgentSetupSnippets#SPRING} or {@link AgentSetupSnippets#QUARKUS}
+ * @param stack {@link AgentSetupSnippets#SPRING}, {@link AgentSetupSnippets#QUARKUS} or {@link AgentSetupSnippets#STANDALONE}
  * @param enabled whether this application claims the agent when it is attached ({@code bootui.agent.enabled})
  * @param disabledReason why agent support is off here, such as Quarkus production mode, or {@code null}
  * @param repository the local Maven repository, where the setup snippets expect the jar

@@ -20,11 +20,13 @@ public final class BootUi implements AutoCloseable {
 
     private final HttpServer server;
     private final ExecutorService workers;
+    private final StandaloneHandler handler;
     private final URI url;
 
-    private BootUi(HttpServer server, ExecutorService workers, URI url) {
+    private BootUi(HttpServer server, ExecutorService workers, StandaloneHandler handler, URI url) {
         this.server = server;
         this.workers = workers;
+        this.handler = handler;
         this.url = url;
     }
 
@@ -42,7 +44,7 @@ public final class BootUi implements AutoCloseable {
 
     static synchronized BootUi start(StandaloneSettings settings) throws IOException {
         if (!settings.enabled()) {
-            return new BootUi(null, null, null);
+            return new BootUi(null, null, null, null);
         }
         if (active != null) {
             throw new IllegalStateException("The standalone BootUI console is already running");
@@ -52,7 +54,6 @@ public final class BootUi implements AutoCloseable {
                         .anyMatch(arg -> arg.startsWith("-XX:AOTCache=") || arg.startsWith("-XX:AOTCacheOutput="))) {
             throw new IllegalStateException("Standalone BootUI requires a development JVM without an AOT cache");
         }
-        var handler = new StandaloneHandler(settings);
         var workers = new ThreadPoolExecutor(
                 2,
                 2,
@@ -62,8 +63,10 @@ public final class BootUi implements AutoCloseable {
                 BootUiThreads.daemonFactory("bootui-http-", BootUi.class.getClassLoader()),
                 new ThreadPoolExecutor.CallerRunsPolicy());
         HttpServer server = HttpServer.create();
+        StandaloneHandler handler = null;
         boolean started = false;
         try {
+            handler = new StandaloneHandler(settings);
             server.setExecutor(workers);
             server.createContext("/", handler);
             server.bind(new InetSocketAddress("127.0.0.1", settings.port()), 16);
@@ -74,13 +77,14 @@ public final class BootUi implements AutoCloseable {
             if (settings.showBanner()) {
                 System.getLogger(BootUi.class.getName()).log(System.Logger.Level.INFO, "BootUI is available at " + url);
             }
-            active = new BootUi(server, workers, url);
+            active = new BootUi(server, workers, handler, url);
             started = true;
             return active;
         } finally {
             if (!started) {
                 server.stop(0);
                 workers.shutdownNow();
+                if (handler != null) handler.close();
             }
         }
     }
@@ -111,6 +115,7 @@ public final class BootUi implements AutoCloseable {
                 server.stop(0);
                 workers.shutdownNow();
                 active = null;
+                handler.close();
             }
         }
     }

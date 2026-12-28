@@ -70,6 +70,15 @@ describe('Java Agent panel', () => {
     vi.unstubAllGlobals()
   })
 
+  it('shows standalone status without setup instructions or sensor controls', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({...baseReport, reason: 'Status only.'})))
+    wrapper = mount(JavaAgent, {global: {provide: {panels: ref({platform: 'standalone'})}}})
+    await flushPromises()
+    expect(wrapper.text()).toContain('Status only.')
+    expect(wrapper.find('#java-agent-setup-title').exists()).toBe(false)
+    expect(wrapper.find('#java-agent-opt-in-title').exists()).toBe(false)
+  })
+
   it('renders a not-attached state with setup tabs and copies the active snippet', async () => {
     const writeText = vi.fn().mockResolvedValue()
     vi.stubGlobal('navigator', {clipboard: {writeText}})

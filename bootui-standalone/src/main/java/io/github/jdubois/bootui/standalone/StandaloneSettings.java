@@ -3,25 +3,50 @@ package io.github.jdubois.bootui.standalone;
 import static io.github.jdubois.bootui.engine.safety.BootUiInternalMount.isUnder;
 
 import io.github.jdubois.bootui.core.BootUiPathNormalizer;
+import io.github.jdubois.bootui.core.ValueExposure;
 import io.github.jdubois.bootui.core.dto.PanelDto;
 import io.github.jdubois.bootui.core.dto.PanelsReport;
+import io.github.jdubois.bootui.engine.heapdump.HeapDumpService;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
+import io.github.jdubois.bootui.engine.support.InternalPackageMatcher;
 import io.github.jdubois.bootui.engine.support.RelaxedNames;
+import io.github.jdubois.bootui.spi.ExposurePolicy;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 
 record StandaloneSettings(
-        boolean enabled, boolean showBanner, int port, String path, String apiPath, PanelsReport manifest) {
+        boolean enabled,
+        boolean showBanner,
+        int port,
+        String path,
+        String apiPath,
+        PanelsReport manifest,
+        Source source,
+        ValueExposure valueExposure,
+        String basePackage)
+        implements ExposurePolicy {
     static StandaloneSettings system() {
-        return read(System::getProperty, System.getenv());
+        String caller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
+                .walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
+                        .filter(type -> type != StandaloneSettings.class && type != BootUi.class)
+                        .map(Class::getPackageName)
+                        .findFirst()
+                        .orElse(""));
+        return read(
+                System::getProperty, System.getenv(), InternalPackageMatcher.BOOTUI.matchesName(caller) ? "" : caller);
     }
 
     static StandaloneSettings read(Function<String, String> properties, Map<String, String> environment) {
-        var value = new Source(properties, environment);
+        return read(properties, environment, "");
+    }
+
+    private static StandaloneSettings read(
+            Function<String, String> properties, Map<String, String> environment, String caller) {
+        var value = new Source(properties, environment::get);
         String mode = value.get("bootui.enabled", "OFF");
         if (mode.strip().equalsIgnoreCase("auto") || !parseFlag(mode, "bootui.enabled")) {
-            return new StandaloneSettings(false, false, 0, null, null, null);
+            return new StandaloneSettings(false, false, 0, null, null, null, value, ValueExposure.METADATA_ONLY, "");
         }
         if (value.flag("bootui.allow-non-localhost", false)
                 || value.flag("bootui.trust-container-gateway", false)
@@ -42,8 +67,27 @@ record StandaloneSettings(
             throw new IllegalArgumentException("bootui.standalone.port must be between 0 and 65535");
         }
         boolean global = value.flag("bootui.read-only", false);
+        ValueExposure exposure =
+                switch (value.get("bootui.expose-values", "MASKED").strip().toUpperCase(Locale.ROOT)) {
+                    case "MASKED" -> ValueExposure.MASKED;
+                    case "METADATA_ONLY" -> ValueExposure.METADATA_ONLY;
+                    default ->
+                        throw new IllegalArgumentException(
+                                "Standalone bootui.expose-values must be MASKED or METADATA_ONLY.");
+                };
+        if (!value.flag("bootui.mask-secrets", true))
+            throw new IllegalArgumentException("Standalone BootUI requires secret masking.");
+        String basePackage = value.get("bootui.standalone.base-package", caller).strip();
+        if (!basePackage.isEmpty()
+                && (!basePackage.matches(
+                                "\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*(?:\\.\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)*+")
+                        || InternalPackageMatcher.BOOTUI.matchesName(basePackage)
+                        || basePackage.equals("io.github.jdubois.bootui"))) {
+            throw new IllegalArgumentException("bootui.standalone.base-package must name an application package.");
+        }
+        String architectureReason = architectureUnavailable(basePackage);
         var panels = BootUiPanels.all().stream()
-                .map(panel -> panelStatus(panel, value, global))
+                .map(panel -> panelStatus(panel, value, global, architectureReason))
                 .toList();
         return new StandaloneSettings(
                 true,
@@ -51,19 +95,61 @@ record StandaloneSettings(
                 Integer.parseInt(port),
                 path,
                 api,
-                new PanelsReport(PanelsReport.PLATFORM_STANDALONE, panels));
+                new PanelsReport(PanelsReport.PLATFORM_STANDALONE, panels),
+                value,
+                exposure,
+                basePackage);
     }
 
-    private static PanelDto panelStatus(BootUiPanels.Panel panel, Source source, boolean globalReadOnly) {
+    @Override
+    public boolean maskSecrets() {
+        return true;
+    }
+
+    private static String architectureUnavailable(String basePackage) {
+        if (basePackage.isEmpty()) return "Set bootui.standalone.base-package to the application's Java package.";
+        try {
+            Class.forName("com.tngtech.archunit.core.importer.ClassFileImporter", false, BootUi.class.getClassLoader());
+            return null;
+        } catch (ClassNotFoundException | LinkageError missing) {
+            return "Architecture requires ArchUnit on the application classpath.";
+        }
+    }
+
+    private static PanelDto panelStatus(
+            BootUiPanels.Panel panel, Source source, boolean globalReadOnly, String architectureReason) {
         String key = "bootui.panels." + panel.id();
         boolean enabled = source.flag(key + ".enabled", true);
-        boolean readOnly = panel.actionCapable() && (source.flag(key + ".read-only", false) || globalReadOnly);
+        String restriction =
+                switch (panel.id()) {
+                    case BootUiPanels.CONFIG ->
+                        "Standalone configuration comes from system properties and environment variables.";
+                    case BootUiPanels.VULNERABILITIES -> "Standalone provides a local dependency inventory only.";
+                    case BootUiPanels.JAVA_AGENT ->
+                        "Standalone reports agent status without claiming the agent or changing sensors.";
+                    default -> null;
+                };
+        boolean readOnly = panel.actionCapable()
+                && (source.flag(key + ".read-only", false) || globalReadOnly || restriction != null);
         String reason = globalReadOnly
                 ? "BootUI is read-only via bootui.read-only=true"
                 : "Panel is read-only via " + key + ".read-only=true";
         String unavailable =
                 switch (panel.id()) {
-                    case BootUiPanels.OVERVIEW -> null;
+                    case BootUiPanels.OVERVIEW,
+                            BootUiPanels.MEMORY,
+                            BootUiPanels.LIVE_MEMORY,
+                            BootUiPanels.JVM_TUNING,
+                            BootUiPanels.CONFIG,
+                            BootUiPanels.JAVA_AGENT,
+                            BootUiPanels.VULNERABILITIES -> null;
+                    case BootUiPanels.THREADS ->
+                        java.lang.management.ManagementFactory.getThreadMXBean() == null
+                                ? "ThreadMXBean is not available on this JVM"
+                                : null;
+                    case BootUiPanels.HEAP_DUMP ->
+                        HeapDumpService.hotspotAvailable() ? null : "Heap dumps require a HotSpot diagnostic MXBean.";
+                    case BootUiPanels.ARCHITECTURE -> architectureReason;
                     case BootUiPanels.BEANS, BootUiPanels.CONDITIONS -> "Plain Java has no managed bean container.";
                     case BootUiPanels.MAPPINGS,
                             BootUiPanels.HTTP_EXCHANGES,
@@ -79,20 +165,42 @@ record StandaloneSettings(
                 unavailable,
                 enabled,
                 readOnly,
-                readOnly ? reason : null);
+                restriction != null ? restriction : readOnly ? reason : null);
     }
 
-    private record Source(Function<String, String> properties, Map<String, String> environment) {
+    record Source(Function<String, String> properties, Function<String, String> environment) {
         String get(String key, String fallback) {
             String property = properties.apply(key);
             if (property != null) return property;
             String name =
                     RelaxedNames.canonicalize(key).toUpperCase(Locale.ROOT).replace('.', '_');
-            return environment.getOrDefault(name, fallback);
+            String variable = environment.apply(name);
+            return variable == null ? fallback : variable;
         }
 
         boolean flag(String key, boolean fallback) {
             return parseFlag(get(key, Boolean.toString(fallback)), key);
+        }
+
+        long longValue(String key, long fallback) {
+            try {
+                return Long.parseLong(get(key, Long.toString(fallback)).strip());
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException(key + " must be an integer.");
+            }
+        }
+
+        int integer(String key, int fallback) {
+            long raw = longValue(key, fallback);
+            if (raw < Integer.MIN_VALUE || raw > Integer.MAX_VALUE)
+                throw new IllegalArgumentException(key + " is out of range.");
+            return (int) raw;
+        }
+
+        int positive(String key, int fallback) {
+            int raw = integer(key, fallback);
+            if (raw <= 0) throw new IllegalArgumentException(key + " must be positive.");
+            return raw;
         }
     }
 

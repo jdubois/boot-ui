@@ -25,10 +25,18 @@ try (var console = io.github.jdubois.bootui.standalone.BootUi.start()) {
 }
 ```
 
-Open the printed URL to see the console and JVM identity. There are no advisor results, diagnostic data,
-MCP or CLI endpoints yet. The console does not keep a short-lived job alive. Use a full JDK 17 or later
-with `jdk.httpserver`, never a production, native-image or AOT-cached process.
-See [standalone settings](PROPERTIES.md#plain-java-preview).
+Open the printed URL while the application runs. The console does not keep a short-lived job alive.
+Use a full JDK 17 or later with `jdk.httpserver`, never a production, native-image or AOT-cached process.
+
+- [Live Memory, JVM Tuning, Heap Dump and Threads](features/runtime.md) inspect the running JVM.
+  Heap dumps require HotSpot support. Raw downloads are off by default.
+- Run [Memory](features/advisors.md#memory) or [Architecture](ARCHITECTURE-CHECKS.md) from the panel or Scorecard.
+  Opening a panel never starts an advisor scan.
+- Configuration shows masked system properties and environment variables. Dependencies lists local Maven
+  and embedded CycloneDX metadata, not external scan results. Java Agent reports status without claiming the agent.
+  These three panels are read-only.
+
+There are no standalone MCP or CLI endpoints yet. See [standalone settings](PROPERTIES.md#plain-java-preview).
 
 ## Startup compatibility
 

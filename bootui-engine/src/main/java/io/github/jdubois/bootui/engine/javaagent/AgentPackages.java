@@ -21,6 +21,7 @@ public final class AgentPackages {
             "io.github.jdubois.bootui.spi",
             "io.github.jdubois.bootui.quarkus",
             "io.github.jdubois.bootui.quarkus4",
+            "io.github.jdubois.bootui.standalone",
             "io.github.jdubois.bootui.autoconfigure",
             "io.github.jdubois.bootui.agent");
 

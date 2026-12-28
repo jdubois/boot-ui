@@ -1,5 +1,6 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {ref} from 'vue'
 
 import JvmTuning from './JvmTuning.vue'
 import MemoryOffloadButton from './components/MemoryOffloadButton.vue'
@@ -371,6 +372,15 @@ describe('JvmTuning', () => {
     await selectTab(wrapper, 'kubernetes')
     expect(wrapper.text()).toContain('Kubernetes health probes')
     expect(wrapper.find('#kubernetesActuatorEnabled').exists()).toBe(true)
+  })
+
+  it('does not offer framework health endpoints in a standalone application', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(memoryReport({kubernetesActuatorEnabled: false}))))
+    wrapper = mountJvmTuning({global: {provide: {panels: ref({platform: 'standalone'})}}})
+    await flushPromises()
+    await selectTab(wrapper, 'kubernetes')
+    expect(wrapper.find('#kubernetesActuatorEnabled').exists()).toBe(false)
+    expect(wrapper.find('#kubernetesBurstableEnabled').exists()).toBe(true)
   })
 
   it('initializes Kubernetes toggles from the memory report', async () => {

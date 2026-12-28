@@ -34,8 +34,12 @@ UI/DTO/REST/MCP/CLI contracts. Publication status and the JVM/native verificatio
 claim that any selected release contains this adapter. Verify that release's artifact set.
 
 **Unreleased:** the latest release does not include the [plain Java preview](FRAMEWORK-SUPPORT.md#plain-java-preview).
-The standalone listener serves the shared shell and two read endpoints. `/panels` reports `platform: "standalone"`
-and the full ordered catalog. Only Scorecard (`overview`) is available; every other entry gives a reason.
+The standalone listener serves the shared shell and reports `platform: "standalone"` in `/panels`.
+The ordered catalog includes Scorecard, `memory`, `live-memory`, `jvm-tuning`, `heap-dump`, `threads`, `config`,
+`architecture`, `vulnerabilities` and `java-agent` when supported. Missing capabilities have an explicit reason.
+Configuration, local dependency inventory and agent status are always read-only. Memory and Architecture return
+cached reports on GET, scan only on POST, and support retained rule details and rule-level dismissals.
+Thread captures and finite observations belong to the current run and are released on close.
 `/overview` reports `frameworkName: "Plain Java"`, no host web server or profiles, and a stable identity for the
 run. It remains readable when Scorecard is disabled. The application homepage link returns to the console root.
 Closing the handle releases the listener. A second active start in the same class loader is rejected.

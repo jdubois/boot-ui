@@ -30,6 +30,12 @@ underscores), once at startup. It does not load configuration files.
   binds only to `127.0.0.1`. Extra hosts, remote access, trusted proxies and gateway trust are rejected.
 - `bootui.path`, `bootui.api-path`, `bootui.show-banner`, `bootui.read-only` and the panel switches above
   use the shared defaults. Restart the console to change them.
+- `bootui.standalone.base-package` selects the application package for Architecture. By default BootUI uses
+  the package of the class calling `BootUi.start()`. Set it explicitly when calling from the unnamed package.
+- `bootui.expose-values` accepts `MASKED` (default) or `METADATA_ONLY`. Standalone rejects `FULL` and
+  `bootui.mask-secrets=false`. Configuration reads the current values but cannot edit them.
+- The `bootui.memory.include-histogram`, `bootui.heap-dump.*`, `bootui.threads.*` and
+  `bootui.advisors.max-retained-violations` settings use the same defaults as below.
 
 ## Spring vs Quarkus (cross-adapter parity)
 

@@ -3,7 +3,7 @@ import {actionBusyMessage, apiError, apiFetch, getJson, isActionBusyError} from 
 import {computed, nextTick, onMounted, ref} from 'vue'
 import {formatClockTime} from '../utils/format.js'
 import {describeLoadError} from '../utils/loadError.js'
-import {panelProps, usePanelState} from '../utils/panelState.js'
+import {panelProps, usePanelState, useStandalone} from '../utils/panelState.js'
 import {hasScanResult, scanStatusBadgeClass, scanStatusLabel} from '../utils/scanStatus.js'
 import {advisorAssessment, hasCompletedDependency, hasCompletedEmptyDependency} from '../utils/scannerScore.js'
 import {useCopyToClipboard} from '../utils/useCopyToClipboard.js'
@@ -14,6 +14,7 @@ import SpinnerButton from './components/SpinnerButton.vue'
 import AdvisorSummary from './components/AdvisorSummary.vue'
 
 const props = defineProps(panelProps)
+const standalone = useStandalone()
 const {readOnly, readOnlyReason} = usePanelState(props)
 const data = ref(null)
 const error = ref(null)
@@ -741,11 +742,15 @@ onMounted(loadDependencies)
     <PanelHeader
       icon="bi-stack"
       title="Dependencies"
-      subtitle="Review the local dependency inventory, licence evidence, and known vulnerabilities."
+      :subtitle="
+        standalone
+          ? 'Inspect local classpath metadata.'
+          : 'Review the local dependency inventory, licence evidence, and known vulnerabilities.'
+      "
       :loading="loading"
       :error="error"
     >
-      <template #actions>
+      <template v-if="!standalone" #actions>
         <SpinnerButton
           :loading="loading"
           :disabled="loading || readOnly || data?.scanningEnabled === false"
@@ -762,7 +767,8 @@ onMounted(loadDependencies)
     <PanelSkeleton v-if="initialLoading" />
 
     <template v-if="data">
-      <div class="alert alert-info">
+      <div v-if="standalone" class="alert alert-info">{{ data.scan.message }}</div>
+      <div v-else class="alert alert-info">
         <strong>On-demand external scan.</strong>
         BootUI only sends dependency package names and versions to {{ scannerName }} when you click Scan.
         <span v-if="readOnly">Scanning is read-only. {{ readOnlyReason }}</span>
@@ -856,7 +862,10 @@ onMounted(loadDependencies)
           {{ unidentifiedArchiveCount }} of {{ coverage.archivesFound }} JARs could not be identified and were not
           scanned
         </div>
-        <div class="small">
+        <div v-if="standalone" class="small">
+          The local inventory may be incomplete. An unidentified JAR has no usable Maven coordinates.
+        </div>
+        <div v-else class="small">
           These archives carry no Maven coordinates, so {{ scannerName }} cannot be queried for them. Results below
           cover the {{ coverage.archivesIdentified }} identified JARs only. Adding the
           <code>cyclonedx-maven-plugin</code> or <code>cyclonedx-gradle-plugin</code> to your build embeds an SBOM that
@@ -931,7 +940,7 @@ onMounted(loadDependencies)
         </div>
       </div>
 
-      <div class="card mb-3">
+      <div v-if="!standalone" class="card mb-3">
         <div class="card-header"><h3>Severity breakdown</h3></div>
         <div class="card-body">
           <div v-if="!hasScanData" class="text-center text-muted py-4">

@@ -539,6 +539,12 @@ public final class JavaAgentService {
             return new Resolution(JavaAgentReport.UNAVAILABLE, NATIVE_IMAGE_REASON, null);
         }
         if (!access.present()) {
+            if (AgentSetupSnippets.STANDALONE.equals(settings.stack())) {
+                return new Resolution(
+                        JavaAgentReport.NOT_ATTACHED,
+                        "This JVM runs without the BootUI agent. The standalone console reports status only.",
+                        null);
+            }
             return new Resolution(JavaAgentReport.NOT_ATTACHED, NOT_ATTACHED_REASON, null);
         }
         if (!access.compatible()) {

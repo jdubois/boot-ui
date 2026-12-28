@@ -2,46 +2,82 @@ package io.github.jdubois.bootui.standalone;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.StringJoiner;
+import java.util.Map;
 
-/** Only the immutable record, list and scalar shapes returned by the standalone shell. */
+/** Encodes standalone diagnostic DTOs without adding a JSON library to the host application. */
 final class StandaloneJson {
     private static final String HEX = "0123456789ABCDEF";
 
     private StandaloneJson() {}
 
-    static byte[] encode(Record record) {
-        return json(record).getBytes(StandardCharsets.UTF_8);
+    static byte[] encode(Object value) {
+        var out = new StringBuilder();
+        append(out, value);
+        return out.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private static String json(Object value) {
+    private static void append(StringBuilder out, Object value) {
         if (value == null || value instanceof Boolean || value instanceof Integer || value instanceof Long) {
-            return String.valueOf(value);
+            out.append(value);
+            return;
         }
-        if (value instanceof String text) return quote(text);
+        if (value instanceof Double number) {
+            if (Double.isFinite(number)) out.append(number);
+            else quote(out, number.toString());
+            return;
+        }
+        if (value instanceof String text) {
+            quote(out, text);
+            return;
+        }
+        if (value instanceof Enum<?> item) {
+            quote(out, item.name());
+            return;
+        }
         if (value instanceof List<?> items) {
-            var array = new StringJoiner(",", "[", "]");
-            items.forEach(item -> array.add(json(item)));
-            return array.toString();
+            out.append('[');
+            boolean first = true;
+            for (var item : items) {
+                if (!first) out.append(',');
+                append(out, item);
+                first = false;
+            }
+            out.append(']');
+            return;
+        }
+        if (value instanceof Map<?, ?> entries) {
+            out.append('{');
+            boolean first = true;
+            for (var entry : entries.entrySet()) {
+                if (!first) out.append(',');
+                quote(out, entry.getKey().toString());
+                append(out.append(':'), entry.getValue());
+                first = false;
+            }
+            out.append('}');
+            return;
         }
         if (!(value instanceof Record record)) {
-            throw new IllegalArgumentException(
+            throw new IllegalStateException(
                     "Unsupported standalone response type: " + value.getClass().getName());
         }
-        var object = new StringJoiner(",", "{", "}");
+        out.append('{');
+        boolean first = true;
         for (var component : record.getClass().getRecordComponents()) {
             try {
-                object.add(quote(component.getName()) + ":"
-                        + json(component.getAccessor().invoke(record)));
+                if (!first) out.append(',');
+                quote(out, component.getName());
+                append(out.append(':'), component.getAccessor().invoke(record));
+                first = false;
             } catch (ReflectiveOperationException ex) {
                 throw new IllegalStateException("Cannot serialize " + component.getName(), ex);
             }
         }
-        return object.toString();
+        out.append('}');
     }
 
-    private static String quote(String text) {
-        var out = new StringBuilder(text.length() + 2).append('"');
+    private static void quote(StringBuilder out, String text) {
+        out.append('"');
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             switch (c) {
@@ -62,6 +98,6 @@ final class StandaloneJson {
                 }
             }
         }
-        return out.append('"').toString();
+        out.append('"');
     }
 }

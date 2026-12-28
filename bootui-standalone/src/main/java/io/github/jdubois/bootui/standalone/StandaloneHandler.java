@@ -6,10 +6,13 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
+import io.github.jdubois.bootui.client.JsonParseException;
 import io.github.jdubois.bootui.core.BootUiInfo;
 import io.github.jdubois.bootui.core.dto.ActivationStatus;
 import io.github.jdubois.bootui.core.dto.OverviewDto;
 import io.github.jdubois.bootui.core.dto.PanelDto;
+import io.github.jdubois.bootui.engine.action.ActionBusyException;
+import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import io.github.jdubois.bootui.engine.correlation.RunIdentity;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.safety.BootUiSecurityHeaders;
@@ -19,7 +22,11 @@ import io.github.jdubois.bootui.engine.safety.LocalhostGuardConfig;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardRequest;
 import io.github.jdubois.bootui.engine.support.BootUiShell;
+import io.github.jdubois.bootui.engine.threads.ThreadAnalysisException;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,7 +34,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-final class StandaloneHandler implements HttpHandler {
+final class StandaloneHandler implements HttpHandler, AutoCloseable {
     private static final LocalhostGuard GUARD = new LocalhostGuard();
     private static final LocalhostGuardConfig LOOPBACK =
             new LocalhostGuardConfig(false, List.of(), List.of(), GatewayTrust.OFF, false, Set.of());
@@ -53,6 +60,7 @@ final class StandaloneHandler implements HttpHandler {
     private final byte[] shell;
     private final Map<String, PanelDto> panels;
     private final Map<String, byte[]> reads;
+    private final StandaloneDiagnostics diagnostics;
 
     StandaloneHandler(StandaloneSettings settings) throws IOException {
         this.settings = settings;
@@ -62,6 +70,7 @@ final class StandaloneHandler implements HttpHandler {
             shell = BootUiShell.injectRuntimePaths(new String(in.readAllBytes(), UTF_8), base, settings.apiPath(), base)
                     .getBytes(UTF_8);
         }
+        RunIdentity run = RunIdentity.start();
         var overview = new OverviewDto(
                 BootUiInfo.VERSION,
                 "Java application",
@@ -78,11 +87,17 @@ final class StandaloneHandler implements HttpHandler {
                 null,
                 new ActivationStatus(true, true, "Explicit standalone opt-in", List.of()),
                 null,
-                RunIdentity.start().toDto());
+                run.toDto());
         panels = settings.manifest().panels().stream()
                 .collect(Collectors.toUnmodifiableMap(PanelDto::id, Function.identity()));
         reads = Map.of(
                 "/panels", StandaloneJson.encode(settings.manifest()), "/overview", StandaloneJson.encode(overview));
+        diagnostics = new StandaloneDiagnostics(settings, run, panels);
+    }
+
+    @Override
+    public void close() {
+        diagnostics.close();
     }
 
     static boolean isFile(String relative) {
@@ -119,7 +134,12 @@ final class StandaloneHandler implements HttpHandler {
             String path = exchange.getRequestURI().getRawPath();
             boolean read = method.equals("GET") || method.equals("HEAD");
             if (isUnder(path, settings.apiPath())) {
-                serveApi(exchange, path.substring(settings.apiPath().length()), read);
+                serveApi(
+                        exchange,
+                        exchange.getRequestURI()
+                                .getPath()
+                                .substring(settings.apiPath().length()),
+                        read);
             } else if (!isUnder(path, settings.path())) {
                 error(exchange, 404, "Not found");
             } else if (!read) {
@@ -135,6 +155,10 @@ final class StandaloneHandler implements HttpHandler {
 
     private void serveApi(HttpExchange exchange, String route, boolean read) throws IOException {
         var panel = BootUiPanels.byApiPath(route).map(p -> panels.get(p.id())).orElse(null);
+        if (route.startsWith("/dismissed-rules/")) {
+            panel = panels.get(
+                    route.startsWith("/dismissed-rules/MEM-") ? BootUiPanels.MEMORY : BootUiPanels.ARCHITECTURE);
+        }
         boolean write = !read && !exchange.getRequestMethod().equals("OPTIONS");
         if (panel != null && (!panel.enabled() || (write && panel.readOnly()))) {
             String reason = panel.enabled()
@@ -147,13 +171,74 @@ final class StandaloneHandler implements HttpHandler {
                     StandaloneJson.encode(new Denial("BootUI panel access denied", panel.id(), reason)));
             return;
         }
-        byte[] body = reads.get(route);
-        if (body == null) {
+        if (panel != null && !panel.available()) {
             error(exchange, 404, "Not found");
-        } else if (!read) {
-            methodNotAllowed(exchange);
+            return;
+        }
+        byte[] body = reads.get(route);
+        if (body != null) {
+            if (read) send(exchange, 200, JSON, body);
+            else methodNotAllowed(exchange);
+            return;
+        }
+        Object answer;
+        try {
+            answer = diagnostics.handle(StandaloneRequest.read(exchange, route));
+        } catch (ActionBusyException busy) {
+            send(exchange, 409, JSON, StandaloneJson.encode(busy.result()));
+            return;
+        } catch (AdvisorViolationException invalid) {
+            error(exchange, invalid.status(), invalid.getMessage());
+            return;
+        } catch (ThreadAnalysisException invalid) {
+            error(exchange, invalid.status(), invalid.getMessage());
+            return;
+        } catch (JsonParseException invalid) {
+            error(exchange, 400, "Invalid JSON body.");
+            return;
+        } catch (IllegalArgumentException invalid) {
+            if (route.equals("/memory/scan")) {
+                send(exchange, 400, JSON, StandaloneJson.encode(Map.of("message", invalid.getMessage())));
+            } else {
+                error(exchange, 400, invalid.getMessage());
+            }
+            return;
+        } catch (IllegalStateException failure) {
+            System.getLogger(StandaloneHandler.class.getName())
+                    .log(System.Logger.Level.ERROR, "BootUI diagnostic failed", failure);
+            error(exchange, 500, "BootUI diagnostic failed. See the application log.");
+            return;
+        }
+        if (answer instanceof StandaloneRequest.Download file) {
+            attachment(exchange, file.filename());
+            send(exchange, 200, file.contentType(), file.bytes());
+        } else if (answer instanceof Path file) {
+            streamHeapDump(exchange, file);
+        } else if (answer == null) {
+            error(exchange, 404, "Not found");
         } else {
-            send(exchange, 200, JSON, body);
+            send(exchange, 200, JSON, StandaloneJson.encode(answer));
+        }
+    }
+
+    private static void attachment(HttpExchange exchange, String filename) {
+        exchange.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"" + filename + "\"");
+    }
+
+    private void streamHeapDump(HttpExchange exchange, Path file) throws IOException {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            error(exchange, 404, "Not found");
+            return;
+        }
+        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            attachment(exchange, file.getFileName().toString());
+            headers(exchange, 200, "application/octet-stream");
+            if (exchange.getRequestMethod().equals("HEAD")) {
+                exchange.sendResponseHeaders(200, -1);
+            } else {
+                exchange.sendResponseHeaders(200, 0);
+                input.transferTo(exchange.getResponseBody());
+            }
         }
     }
 
@@ -186,13 +271,17 @@ final class StandaloneHandler implements HttpHandler {
         send(exchange, status, JSON, StandaloneJson.encode(new Failure(message)));
     }
 
-    private void send(HttpExchange exchange, int status, String type, byte[] body) throws IOException {
+    private void headers(HttpExchange exchange, int status, String type) {
         var headers = exchange.getResponseHeaders();
         BootUiSecurityHeaders.headersFor(exchange.getRequestURI().getRawPath(), settings.apiPath(), status)
                 .forEach(headers::set);
         headers.set("Content-Type", type);
+    }
+
+    private void send(HttpExchange exchange, int status, String type, byte[] body) throws IOException {
+        headers(exchange, status, type);
         if (exchange.getRequestMethod().equals("HEAD")) {
-            headers.set("Content-Length", Integer.toString(body.length));
+            exchange.getResponseHeaders().set("Content-Length", Integer.toString(body.length));
             exchange.sendResponseHeaders(status, -1);
         } else {
             exchange.sendResponseHeaders(status, body.length);

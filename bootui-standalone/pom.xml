@@ -28,6 +28,12 @@
             <artifactId>bootui-ui</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- The thin, JDK-only client supplies strict JSON parsing, not the runnable CLI. -->
+        <dependency>
+            <groupId>com.julien-dubois.bootui</groupId>
+            <artifactId>bootui-cli</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>com.julien-dubois.bootui</groupId>
             <artifactId>bootui-conformance</artifactId>

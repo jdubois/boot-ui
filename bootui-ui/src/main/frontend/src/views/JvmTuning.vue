@@ -12,9 +12,11 @@ import StartupCheckCard from './components/StartupCheckCard.vue'
 import UnavailableState from './components/UnavailableState.vue'
 import {resolveBootUiApiUrl} from '../utils/bootUiPath.js'
 import {formatNumber} from '../utils/format.js'
+import {useStandalone} from '../utils/panelState.js'
 import {useCopyToClipboard} from '../utils/useCopyToClipboard.js'
 import {confidenceBadgeClass, formatBytes, useMemoryReport} from '../utils/memoryReport.js'
 
+const standalone = useStandalone()
 const {
   data,
   error,
@@ -1221,7 +1223,7 @@ function formatMiB(bytes) {
                     </div>
                   </div>
                 </div>
-                <div class="jvm-sunken-tile">
+                <div v-if="!standalone" class="jvm-sunken-tile">
                   <div class="d-flex justify-content-between gap-3">
                     <div>
                       <div class="fw-semibold">Kubernetes health probes</div>

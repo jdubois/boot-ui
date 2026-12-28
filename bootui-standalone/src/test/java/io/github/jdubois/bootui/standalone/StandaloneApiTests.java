@@ -25,7 +25,7 @@ class StandaloneApiTests {
     void servesTheCompleteManifestAndOnlyThePromisedReads() throws Exception {
         var expected = JACKSON.readTree(
                 getClass().getResource("/io/github/jdubois/bootui/conformance/expected-panels-standalone.json"));
-        var config = settings(Map.of());
+        var config = settings(Map.of("bootui.standalone.base-package", "example.library"));
         try (var app = BootUi.start(config)) {
             var probe = new BootUiHttpProbe(app.url().orElseThrow().toString());
             var response = probe.get("/api/panels");
@@ -160,7 +160,10 @@ class StandaloneApiTests {
                 assertThat(panel.get("enabled").asBoolean())
                         .as(id)
                         .isEqualTo(!id.equals("threads") && !id.equals("overview"));
-                assertThat(panel.get("readOnly").asBoolean()).as(id).isEqualTo(id.equals("memory"));
+                assertThat(panel.get("readOnly").asBoolean())
+                        .as(id)
+                        .isEqualTo(java.util.Set.of("memory", "config", "java-agent", "vulnerabilities")
+                                .contains(id));
             }
             var threads = probe.get("/api/threads");
             assertThat(threads.status()).isEqualTo(403);

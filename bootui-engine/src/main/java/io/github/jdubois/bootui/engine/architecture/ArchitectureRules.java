@@ -81,22 +81,31 @@ abstract class AbstractArchitectureRule implements ArchitectureRule {
 
     @Override
     public ArchitectureRuleResultDto evaluate(ArchitectureContext context) {
+        ArchitectureRuleDefinition effective = definition;
         try {
             if (context != null) {
                 context.evidence().reset();
+                if (context.platform() == ArchitecturePlatform.STANDALONE) {
+                    var standalone = definition.standalone();
+                    if (standalone.isEmpty()) {
+                        context.evidence().complete(false);
+                        return ArchitectureRuleSupport.skipped(definition, "Rule is not applicable to plain Java.");
+                    }
+                    effective = standalone.get();
+                }
                 context = context.forCategory(definition.category());
             }
             ArchRule rule = rule(context);
             if (rule == null) {
                 if (context != null) context.evidence().complete(false);
-                return ArchitectureRuleSupport.skipped(definition, "Rule is not applicable to the imported classes.");
+                return ArchitectureRuleSupport.skipped(effective, "Rule is not applicable to the imported classes.");
             }
-            return ArchitectureRuleSupport.evaluate(definition, rule, context);
+            return ArchitectureRuleSupport.evaluate(effective, rule, context);
             // Catch LinkageError as well as RuntimeException so one rule that trips over an unresolvable class
             // reports an ERROR result instead of aborting the whole scan; VirtualMachineError still propagates.
         } catch (RuntimeException | LinkageError ex) {
             return ArchitectureRuleSupport.error(
-                    definition, "Rule could not be evaluated (" + ex.getClass().getSimpleName() + ").");
+                    effective, "Rule could not be evaluated (" + ex.getClass().getSimpleName() + ").");
         }
     }
 }
@@ -612,7 +621,8 @@ final class NoSystemExitRule extends AbstractArchitectureRule {
                                 "System.exit(int) is called from a method other than a main entry point") {
                             @Override
                             public boolean test(JavaMethodCall call) {
-                                return isSystemExit(call.getTarget()) && !isMainEntryPoint(call.getOrigin());
+                                return isSystemExit(call.getTarget())
+                                        && !isMainEntryPoint(call.getOrigin(), context.platform());
                             }
                         })
                 .orShould()
@@ -629,7 +639,7 @@ final class NoSystemExitRule extends AbstractArchitectureRule {
                 && target.getRawParameterTypes().get(0).isEquivalentTo(int.class);
     }
 
-    private static boolean isMainEntryPoint(JavaCodeUnit origin) {
+    private static boolean isMainEntryPoint(JavaCodeUnit origin, ArchitecturePlatform platform) {
         if (!(origin instanceof JavaMethod method) || !method.getName().equals("main")) {
             return false;
         }
@@ -648,7 +658,7 @@ final class NoSystemExitRule extends AbstractArchitectureRule {
         if (modifiers.contains(JavaModifier.STATIC)) {
             return true;
         }
-        return !ContainerBeans.isAnnotatedBean(method.getOwner());
+        return platform == ArchitecturePlatform.STANDALONE || !ContainerBeans.isAnnotatedBean(method.getOwner());
     }
 }
 
@@ -1586,6 +1596,7 @@ final class LoggersShouldBePrivateStaticFinalRule extends AbstractArchitectureRu
     }
 
     private static boolean isContainerManagedInjectionPoint(JavaField field, ArchitecturePlatform platform) {
+        if (platform == ArchitecturePlatform.STANDALONE) return false;
         return CONTAINER_MANAGED_ANNOTATIONS.stream().anyMatch(field::isAnnotatedWith)
                 || (platform == ArchitecturePlatform.QUARKUS
                         && field.getRawType().getName().equals("org.jboss.logging.Logger")
@@ -2277,7 +2288,7 @@ final class UtilityClassesShouldBeFinalWithPrivateConstructorRule extends Abstra
                                 "be final with a private constructor when only static members are exposed") {
                             @Override
                             public void check(JavaClass javaClass, ConditionEvents events) {
-                                if (!isUtilityClass(javaClass, context.classes())) {
+                                if (!isUtilityClass(javaClass, context)) {
                                     return;
                                 }
                                 context.evidence().observed();
@@ -2300,7 +2311,7 @@ final class UtilityClassesShouldBeFinalWithPrivateConstructorRule extends Abstra
                 .as("Utility classes should be final with a private constructor");
     }
 
-    private static boolean isUtilityClass(JavaClass javaClass, JavaClasses view) {
+    private static boolean isUtilityClass(JavaClass javaClass, ArchitectureContext context) {
         if (KotlinBytecode.isCompilerGenerated(javaClass)) {
             // Kotlin file facades (FooKt), companion holders, DefaultImpls and WhenMappings tables are
             // emitted by the compiler, so their finality and constructors are not the author's to change.
@@ -2319,10 +2330,12 @@ final class UtilityClassesShouldBeFinalWithPrivateConstructorRule extends Abstra
                         .map(superclass -> superclass.isEquivalentTo(Object.class))
                         .orElse(true)
                 || !javaClass.getRawInterfaces().isEmpty()
-                || !ArchitectureRuleSupport.observedSubclasses(javaClass, view).isEmpty()) {
+                || !ArchitectureRuleSupport.observedSubclasses(javaClass, context.classes())
+                        .isEmpty()) {
             return false;
         }
-        if (ContainerBeans.isAnnotatedBean(javaClass) || ContainerBeans.declaresFactoryMethods(javaClass)) {
+        if (context.platform() != ArchitecturePlatform.STANDALONE
+                && (ContainerBeans.isAnnotatedBean(javaClass) || ContainerBeans.declaresFactoryMethods(javaClass))) {
             // Beans and @Bean / CDI producer holders are container infrastructure, not utility classes: the
             // container instantiates them, and @Configuration classes must stay subclassable for CGLIB.
             return false;
@@ -3684,7 +3697,8 @@ final class NoSharedStatefulJdkFormattersAndParsersRule extends AbstractArchitec
 
     @Override
     ArchRule rule(ArchitectureContext context) {
-        Set<String> sharedProducedTypes = sharedProducedTypes(context.classes());
+        boolean checkBeans = context.platform() != ArchitecturePlatform.STANDALONE;
+        Set<String> sharedProducedTypes = checkBeans ? sharedProducedTypes(context.classes()) : Set.of();
         Map<String, Optional<String>> jdkSuperclasses = new HashMap<>();
         return fields().that(
                         new DescribedPredicate<JavaField>("are static or declared on a shared-scope container bean") {
@@ -3692,11 +3706,12 @@ final class NoSharedStatefulJdkFormattersAndParsersRule extends AbstractArchitec
                             public boolean test(JavaField field) {
                                 return !ArchitectureRuleSupport.isCompilerGenerated(field)
                                         && (field.getModifiers().contains(JavaModifier.STATIC)
-                                                || isSharedScopeBeanOrInheritedByOne(
-                                                        field.getOwner(),
-                                                        sharedProducedTypes,
-                                                        context.platform(),
-                                                        context.classes()));
+                                                || checkBeans
+                                                        && isSharedScopeBeanOrInheritedByOne(
+                                                                field.getOwner(),
+                                                                sharedProducedTypes,
+                                                                context.platform(),
+                                                                context.classes()));
                             }
                         })
                 .and(observed(DescribedPredicate.alwaysTrue(), context))

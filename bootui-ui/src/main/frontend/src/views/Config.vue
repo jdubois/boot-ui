@@ -23,9 +23,9 @@ const {confirm} = useConfirm()
 
 const panels = inject('panels', ref(null))
 const platform = computed(() => panels.value?.platform || 'spring-boot')
-const frameworkLabel = computed(() => (platform.value === 'quarkus' ? 'Quarkus' : 'Spring Boot'))
-const configKeyPlaceholder = computed(() =>
-  platform.value === 'quarkus' ? 'quarkus.application.name' : 'spring.application.name'
+const frameworkLabel = computed(() => ({quarkus: 'Quarkus', standalone: 'Java'})[platform.value] ?? 'Spring Boot')
+const configKeyPlaceholder = computed(
+  () => ({quarkus: 'quarkus.application.name', standalone: 'java.version'})[platform.value] ?? 'spring.application.name'
 )
 
 const filter = ref('')

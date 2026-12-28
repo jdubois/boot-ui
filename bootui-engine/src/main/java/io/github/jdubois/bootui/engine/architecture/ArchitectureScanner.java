@@ -35,9 +35,9 @@ import java.util.function.Supplier;
 /**
  * Bounded, on-demand ArchUnit hygiene scanner.
  *
- * <p>The scanner imports only the host application's own classes (bounded to the detected
- * {@code @SpringBootApplication} base packages) and runs a fixed registry of curated, project-
- * agnostic architecture rules. Results are heuristic review prompts, not architectural verdicts.</p>
+ * <p>The scanner imports only the host application's own classes (bounded to the supplied
+ * base packages) and runs a fixed registry of curated, project-agnostic architecture rules.
+ * Results are heuristic review prompts, not architectural verdicts.</p>
  */
 public final class ArchitectureScanner {
 
@@ -74,7 +74,7 @@ public final class ArchitectureScanner {
             ArchitectureClassImporter importer,
             ArchitecturePlatform platform,
             Clock clock) {
-        this(basePackagesSupplier, importer, platform, clock, ArchitectureRuleRegistry.activeRules());
+        this(basePackagesSupplier, importer, platform, clock, ArchitectureRuleRegistry.activeRules(platform));
     }
 
     ArchitectureScanner(
@@ -125,7 +125,8 @@ public final class ArchitectureScanner {
      * Builds a scanner that imports the host application's compiled classes from the classpath, bounded
      * to the supplied base packages. This is the entry point adapters wire: the base packages are read
      * <em>live</em> on every scan (the supplier is typically backed by a {@code BasePackageProvider} SPI),
-     * and the ArchUnit import runs only on demand, never at construction.
+     * and the ArchUnit import runs only on demand, never at construction. Use
+     * {@link ArchitecturePlatform#STANDALONE} for plain Java, without container or proxy checks.
      */
     public static ArchitectureScanner usingClasspath(
             Supplier<List<String>> basePackagesSupplier, ArchitecturePlatform platform, Clock clock) {
@@ -150,8 +151,10 @@ public final class ArchitectureScanner {
         }
         return report(
                 "NOT_SCANNED",
-                "Architecture rules have not run yet. Run architecture checks in the panel, or call architecture_scan"
-                        + " (bootui architecture scan), to analyse the application classes.",
+                platform == ArchitecturePlatform.STANDALONE
+                        ? "Run architecture checks in the panel to analyse the application classes."
+                        : "Architecture rules have not run yet. Run architecture checks in the panel, or call architecture_scan"
+                                + " (bootui architecture scan), to analyse the application classes.",
                 null,
                 basePackages,
                 0,
@@ -399,7 +402,9 @@ public final class ArchitectureScanner {
                 ANALYZER, status, message, scannedAt, rulesEvaluated, classesAnalyzed, violationsFound);
         return new ArchitectureReport(
                 true,
-                DISCLAIMER,
+                platform == ArchitecturePlatform.STANDALONE
+                        ? "Plain Java checks cover package structure and coding practices only. " + DISCLAIMER
+                        : DISCLAIMER,
                 basePackages,
                 classesAnalyzed,
                 rulesEvaluated,
