@@ -104,6 +104,7 @@ const groups = [
       'setup/java-agent.md',
       'setup/activation.md',
       'setup/environments.md',
+      'setup/tailscale.md',
       'setup/troubleshooting.md'
     ]
   },

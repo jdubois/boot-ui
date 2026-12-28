@@ -226,8 +226,9 @@ Any other top-level section in the file is preserved when BootUI rewrites it.
 device showed the BootUI token prompt on Spring Boot MVC and Quarkus. Token sign-in, `Host` enforcement and
 MagicDNS access remain **untested** in this setup.
 
-Do not put `tailscale serve` or `tailscale funnel` in front of BootUI. Serve can make remote clients look local
-to BootUI. Funnel can expose the console to the public internet. If you already use either, check
+Do not put `tailscale serve` or `tailscale funnel` in front of the latest release. Serve can make remote
+clients look local to BootUI. Funnel can expose the console to the public internet. For the opt-in guard, see
+[BootUI over Tailscale Serve](tailscale.md). If you already use either, check
 `tailscale serve status` and `tailscale funnel status` on the host. Stop any route to the application port
 before enabling BootUI, even if the route was set up for another page in the app.
 
