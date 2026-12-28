@@ -231,6 +231,8 @@ class ThreadLocalsTests {
 
     @Test
     void bootUisModulesAreSkippedButNeverTheSampleApplications() {
+        assertThat(ThreadLocals.bootUi("io.github.jdubois.bootui.standalone.BootUi"))
+                .isTrue();
         assertThat(ThreadLocals.bootUi("io.github.jdubois.bootui.engine.support.BootUiThreadLocal"))
                 .isTrue();
         assertThat(ThreadLocals.bootUi("io.github.jdubois.bootui.agent.shaded.bytebuddy.Lock"))

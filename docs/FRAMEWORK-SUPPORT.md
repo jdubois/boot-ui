@@ -9,6 +9,27 @@ engine, the same console, and the same JSON contract, so what you learn on one c
 | Spring WebFlux | Every panel except **HTTP Sessions**.               | [WebFlux setup](./setup/webflux.md) |
 | Quarkus        | Most panels — see [below](#what-is-not-on-quarkus). | [Quarkus setup](./setup/quarkus.md) |
 
+## Plain Java preview
+
+**Unreleased:** the latest release has no plain Java runtime adapter. For [offline build checks](setup/build-tools.md)
+you only need the CLI.
+
+To try the console in a local development JVM, build `./mvnw -B -ntp -pl bootui-standalone -am install`
+from source. Add `com.julien-dubois.bootui:bootui-standalone` at the checkout's version to your development
+classpath. Start the JVM with `-Dbootui.enabled=true` and wrap your application in the console's lifetime:
+
+```java
+try (var console = io.github.jdubois.bootui.standalone.BootUi.start()) {
+    console.url().ifPresent(System.out::println);
+    // Run your application here.
+}
+```
+
+Open the printed URL to see the console and JVM identity. There are no advisor results, diagnostic data,
+MCP or CLI endpoints yet. The console does not keep a short-lived job alive. Use a full JDK 17 or later
+with `jdk.httpserver`, never a production, native-image or AOT-cached process.
+See [standalone settings](PROPERTIES.md#plain-java-preview).
+
 ## Startup compatibility
 
 BootUI targets **Spring Boot 4.0+ within the 4.x line** with Spring Framework 7, and **Quarkus 3.33+ within

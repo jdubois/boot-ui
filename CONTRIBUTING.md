@@ -29,6 +29,7 @@ participating you are expected to uphold this code.
 bootui-engine/                       Shared DTOs, secret masking, and core helpers (JDK-only core package),
                                      and the framework-neutral services/advisors and SPI ports
 bootui-spring-boot-starter/          Spring MVC + WebFlux adapter and starter (auto-config, endpoints, safety)
+bootui-standalone/                   Plain Java loopback adapter (source preview, not published)
 bootui-ui/                           Vue 3 SPA bundled into META-INF/resources/bootui
 bootui-conformance/                  Shared HTTP contract suite + golden manifests for all adapters
 bootui-coverage/                     Aggregated coverage report (coverage profile only)

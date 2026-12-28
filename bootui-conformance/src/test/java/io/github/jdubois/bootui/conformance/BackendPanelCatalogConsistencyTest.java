@@ -35,6 +35,7 @@ class BackendPanelCatalogConsistencyTest {
     private static final List<ManifestResource> MANIFEST_RESOURCES = List.of(
             new ManifestResource("/io/github/jdubois/bootui/conformance/expected-panels-spring.json", "spring-boot"),
             new ManifestResource("/io/github/jdubois/bootui/conformance/expected-panels-quarkus.json", "quarkus"),
+            new ManifestResource("/io/github/jdubois/bootui/conformance/expected-panels-standalone.json", "standalone"),
             new ManifestResource(
                     "/io/github/jdubois/bootui/conformance/expected-panels-webflux.json", "spring-boot-reactive"));
 

@@ -33,6 +33,13 @@ UI/DTO/REST/MCP/CLI contracts. Publication status and the JVM/native verificatio
 [Quarkus setup](setup/quarkus.md) and [Quarkus support](QUARKUS-SUPPORT.md#quarkus-4); source implementation is not a
 claim that any selected release contains this adapter. Verify that release's artifact set.
 
+**Unreleased:** the latest release does not include the [plain Java preview](FRAMEWORK-SUPPORT.md#plain-java-preview).
+The standalone listener serves the shared shell and two read endpoints. `/panels` reports `platform: "standalone"`
+and the full ordered catalog. Only Scorecard (`overview`) is available; every other entry gives a reason.
+`/overview` reports `frameworkName: "Plain Java"`, no host web server or profiles, and a stable identity for the
+run. It remains readable when Scorecard is disabled. The application homepage link returns to the console root.
+Closing the handle releases the listener. A second active start in the same class loader is rejected.
+
 Maturity is stated honestly: the **Spring Boot servlet adapter is complete** (all panels). The **Spring Boot WebFlux
 adapter** reuses the same engine and serves the large majority of panels unmodified or over a rebuilt reactive capture
 layer, including **Live Activity** (all ten panel-buffer signal types merge identically to the servlet adapter — see

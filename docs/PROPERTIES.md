@@ -19,6 +19,18 @@ Panel settings are consistent across the UI and API:
 - Read-only panels keep read endpoints visible but block mutating API requests. Safe methods (`GET`, `HEAD`, `OPTIONS`)
   remain allowed.
 
+## Plain Java preview
+
+**Unreleased:** the [standalone console](FRAMEWORK-SUPPORT.md#plain-java-preview) is not in the latest release.
+It reads system properties first, then environment variables (uppercase with dots and hyphens replaced by
+underscores), once at startup. It does not load configuration files.
+
+- `bootui.enabled=true` or `ON` enables an explicit start. Missing, `AUTO`, `OFF` and `false` leave it off.
+- `bootui.standalone.port` defaults to `0` (an assigned port). A requested port must be free. The listener
+  binds only to `127.0.0.1`. Extra hosts, remote access, trusted proxies and gateway trust are rejected.
+- `bootui.path`, `bootui.api-path`, `bootui.show-banner`, `bootui.read-only` and the panel switches above
+  use the shared defaults. Restart the console to change them.
+
 ## Spring vs Quarkus (cross-adapter parity)
 
 BootUI targets Spring Boot and Quarkus from one codebase, and its `bootui.*` keys are **largely the

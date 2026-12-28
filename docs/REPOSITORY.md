@@ -7,6 +7,7 @@
   on the engine, the SPI, or an adapter; `CoreBoundaryArchitectureTests` enforces it.
 - `bootui-spring-boot-starter`: the Spring MVC/WebFlux adapter and its starter (auto-configuration, endpoints, safety,
   and the bundled UI). It brings no web stack; the application's own web starter decides.
+- `bootui-standalone`: **Unreleased** [plain Java preview](FRAMEWORK-SUPPORT.md#plain-java-preview), not published.
 - `bootui-ui`: Vue 3 frontend packaged into `META-INF/resources/bootui/`.
 - `bootui-conformance`: non-published HTTP test support and golden panel manifests for all adapters. Its reusable
   runners use JDK `HttpClient`, Jackson 2, JUnit and AssertJ without any host-framework dependency.

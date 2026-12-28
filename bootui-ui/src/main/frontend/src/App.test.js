@@ -212,6 +212,30 @@ describe('App sidebar navigation', () => {
     wrapper.unmount()
   })
 
+  it('does not mount unsupported standalone panels before or after a deep link resolves', async () => {
+    mockShellFetch('standalone', {
+      threads: {available: false, unavailableReason: 'No thread provider'},
+      beans: {enabled: false}
+    })
+    const fetchShell = fetch.getMockImplementation()
+    let resolveManifest
+    const pending = new Promise((resolve) => (resolveManifest = resolve))
+    fetch.mockImplementation((url) => (url === 'api/panels' ? pending : fetchShell(url)))
+    const {wrapper, router} = await mountApp('/threads', {stubRouterView: false})
+    expect(wrapper.findComponent(TestPanel).exists()).toBe(false)
+    resolveManifest(await fetchShell('api/panels'))
+    await flushPromises()
+    expect(wrapper.get('.panel-availability-alert').text()).toContain('No thread provider')
+    expect(wrapper.findComponent(TestPanel).exists()).toBe(false)
+    await router.push('/beans')
+    await flushPromises()
+    expect(wrapper.get('.panel-availability-alert').text()).toContain('Panel disabled')
+    expect(wrapper.findComponent(TestPanel).exists()).toBe(false)
+    await router.push('/scorecard')
+    await flushPromises()
+    expect(wrapper.findComponent(TestPanel).exists()).toBe(true)
+  })
+
   it('preserves the HTTP Exchanges panel while opening and closing a route query', async () => {
     const {router, wrapper} = await mountApp('/http-exchanges', {stubRouterView: false})
     const panel = wrapper.getComponent(TestPanel).vm

@@ -514,6 +514,7 @@ readonly expected_exclusions=(
   bootui-quarkus-4-security-exposure-integration-tests
   bootui-quarkus-4-websockets-integration-tests
   bootui-conformance
+  bootui-standalone
   bootui-agent-bridge
   bootui-coverage
   bootui-spring-sample-app
