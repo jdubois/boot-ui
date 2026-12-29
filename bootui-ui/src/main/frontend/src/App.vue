@@ -376,7 +376,8 @@ const activePanelUnavailable = computed(() => activePanelDisabled.value || activ
 // but preserve the setup views that framework adapters render below their availability banners.
 const mountPanel = computed(() => {
   if (!route.name || route.meta.uiOnly) return true
-  if (!panels.value) return false
+  // Scorecard renders its header immediately and already defers advisor reads until availability is known.
+  if (!panels.value) return route.name === 'overview'
   return panels.value.platform !== 'standalone' || (!!activePanel.value && !activePanelUnavailable.value)
 })
 const activePanelUnavailableTitle = computed(() => (activePanelDisabled.value ? 'Panel disabled' : 'Panel unavailable'))
