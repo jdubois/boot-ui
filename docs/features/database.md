@@ -451,6 +451,9 @@ Repeated `SELECT`s that look like an N+1 access pattern are flagged once they re
 `bootui.sql-trace.n-plus-one-threshold`. A flagged group lists the distinct call sites (class, method, line), so you can
 go straight to the repository or service method causing the repetition.
 
+**Unreleased change:** SQL Trace skips Jimmer's Java and Kotlin frames when looking for the application call site.
+The latest release can show a method inside Jimmer instead.
+
 ::: details How capture works
 
 BootUI wraps each `DataSource` bean with a JDK dynamic proxy and records the SQL text, statement type, category

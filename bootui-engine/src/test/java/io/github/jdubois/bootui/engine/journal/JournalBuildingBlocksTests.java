@@ -131,6 +131,7 @@ class JournalBuildingBlocksTests {
     void applicationFramesKeepTheFirstFourApplicationFramesInnermostFirst() {
         ApplicationFrames frames = ApplicationFrames.select(Stream.of(
                 frame("java.lang.reflect.Method", "invoke", "Method.java", 580),
+                frame("com.example.orders.OrderRepository{AsmImpl}", "find", null, -1),
                 frame("com.example.orders.OrderRepository", "find", "OrderRepository.java", 12),
                 frame("org.hibernate.internal.SessionImpl", "find", "SessionImpl.java", 10),
                 frame("com.example.orders.OrderService", "place", "OrderService.java", 34),

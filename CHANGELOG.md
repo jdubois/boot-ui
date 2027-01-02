@@ -33,6 +33,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reporting a malformed checksum.
 - **Pentesting coverage.** Reports and docs distinguish passive hygiene checks from active Glass-Box probing
   ([#1973](https://github.com/jdubois/boot-ui/issues/1973)).
+- **Jimmer call sites.** SQL Trace now skips Jimmer internals to show the application method that ran the query
+  ([#2000](https://github.com/jdubois/boot-ui/issues/2000)).
 
 ## [2.9.0] - 2026-12-28
 

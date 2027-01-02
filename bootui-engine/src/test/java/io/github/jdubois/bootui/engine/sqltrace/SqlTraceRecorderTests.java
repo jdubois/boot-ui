@@ -664,6 +664,26 @@ class SqlTraceRecorderTests {
     }
 
     @Test
+    void selectCallSiteSkipsJimmerRuntimeAndKotlinApiFrames() {
+        StackWalker.StackFrame selector =
+                frame("org.babyfish.jimmer.sql.runtime.Selectors", "lambda$select$1", "Selectors.java", 76);
+        StackWalker.StackFrame manager = frame(
+                "io.quarkiverse.jimmer.runtime.cfg.support.QuarkusConnectionManager",
+                "execute",
+                "QuarkusConnectionManager.java",
+                45);
+        StackWalker.StackFrame query = frame(
+                "org.babyfish.jimmer.sql.kt.ast.query.impl.KConfigurableRootQueryImpl",
+                "execute",
+                "KConfigurableRootQueryImpl.kt",
+                32);
+        StackWalker.StackFrame service = frame("com.example.BookService", "findBooks", "BookService.kt", 42);
+
+        assertThat(SqlTraceRecorder.selectCallSite(Stream.of(selector, manager, query, service)))
+                .isEqualTo("com.example.BookService.findBooks(BookService.kt:42)");
+    }
+
+    @Test
     void selectCallSiteTreatsTheSampleApplicationsAsApplicationCode() {
         StackWalker.StackFrame bootui = frame(
                 "io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder", "record", "SqlTraceRecorder.java", 200);
