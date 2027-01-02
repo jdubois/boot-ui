@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.autoconfigure.reactive;
 
 import io.github.jdubois.bootui.autoconfigure.safety.NativeForwarding;
+import io.github.jdubois.bootui.engine.safety.TailnetIdentity;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -57,6 +58,14 @@ public final class ReactivePeerAddress {
         return nativeRequest == null ? current.getHeaders().getFirst("Host") : NettyPeer.host(nativeRequest);
     }
 
+    public static TailnetIdentity identity(ServerHttpRequest request) {
+        var raw = rawRequest(request);
+        Object transport = nettyRequest(raw);
+        if (transport != null) return NettyPeer.identity(transport);
+        var headers = raw.getHeaders();
+        return TailnetIdentity.from(headers.headerNames(), headers::get);
+    }
+
     static Executor nettyEventLoop(ServerHttpRequest request) {
         Object transport = nettyRequest(rawRequest(request));
         return transport == null ? null : NettyPeer.eventLoop(transport);
@@ -88,6 +97,11 @@ public final class ReactivePeerAddress {
     }
 
     private static final class NettyPeer {
+        static TailnetIdentity identity(Object request) {
+            var headers = ((reactor.netty.http.server.HttpServerRequest) request).requestHeaders();
+            return TailnetIdentity.from(headers.names(), headers::getAll);
+        }
+
         static boolean supports(Object request) {
             return request instanceof reactor.netty.http.server.HttpServerRequest;
         }

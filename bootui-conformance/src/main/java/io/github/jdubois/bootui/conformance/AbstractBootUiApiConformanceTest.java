@@ -562,7 +562,7 @@ public abstract class AbstractBootUiApiConformanceTest {
         var raw = new BootUiRawHttpProbe(baseUrl());
         for (Map<String, String> headers : List.of(
                 Map.of("Host", "foreign.invalid"),
-                Map.of("Host", "foreign.invalid", "X-Forwarded-Host", "localhost", "X-Forwarded-For", "127.0.0.1"),
+                Map.of("Host", "foreign.invalid", "X-Forwarded-Host", "localhost"),
                 Map.of("Host", "foreign.invalid", "Forwarded", "for=127.0.0.1;host=localhost"))) {
             Response response = raw.request("GET", api("/overview"), headers, null, null);
             assertThat(response.status()).isEqualTo(403);
@@ -570,6 +570,14 @@ public abstract class AbstractBootUiApiConformanceTest {
                     .isEqualTo(
                             "BootUI rejected an unrecognized Host header. Add it to bootui.allowed-hosts to allow this hostname.");
         }
+        var paired = raw.request(
+                "GET",
+                api("/overview"),
+                Map.of("Host", "foreign.invalid", "X-Forwarded-Host", "localhost", "X-Forwarded-For", "127.0.0.1"),
+                null,
+                null);
+        assertThat(paired.status()).isEqualTo(403);
+        assertThat(paired.json().path("error").asText()).contains("X-Forwarded-For and X-Forwarded-Host");
         Response malformed = raw.request("GET", api("/overview"), Map.of("Host", "[::1]junk"), null, null);
         assertThat(malformed.status())
                 .as("malformed Host is refused by the HTTP parser or BootUI guard")

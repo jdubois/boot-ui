@@ -3779,6 +3779,10 @@ Initial endpoints:
 | `/bootui/api/dismissed-findings`                | DELETE | Restore one dismissed finding (`ruleId`, `identity`)                                   |
 | `/bootui/api/mcp-server`                     | GET    | MCP Server panel status (enabled state, configured mode, transport, advertised tools)  |
 | `/bootui/api/mcp-server/toggle`              | POST   | Enable/disable the MCP server at runtime, overriding `bootui.mcp.enabled`               |
+| `/bootui/api/tailscale-access`               | GET    | Tailscale Access status, readiness and bounded access log                               |
+| `/bootui/api/tailscale-access/toggle`        | POST   | Change Tailscale access until restart, from direct loopback only                       |
+| `/bootui/api/tailscale-access/check`         | POST   | Check the application host's Tailscale account and sharing configuration              |
+| `/bootui/api/tailscale-access/local-user`    | POST   | Allow or remove the detected account until restart, from direct loopback only         |
 | `/bootui/api/mcp`                            | POST | Local-only MCP JSON-RPC 2.0 transport (served only while the server is enabled; status lives at `/bootui/api/mcp-server`) |
 | `/bootui/api/cli`                            | GET    | Command-line endpoint status and the tool catalog this instance exposes                 |
 | `/bootui/api/cli/tools/{name}`               | POST   | Invoke one tool by name and return its payload directly, with the outcome in the HTTP status |
@@ -3939,6 +3943,60 @@ support `bootui.panels.<panel-id>.read-only`. These properties are specified pan
 
 BootUI must be secure by default.
 
+**Unreleased**: Tailscale policy and its access log apply only to the configured BootUI UI and API mounts.
+Never change the host application's listener, authentication, authorization or handling of other routes.
+Console grants do not extend to raw Actuator data added by BootUI or to BootUI's Spring developer
+error views. Neither is offered to detected Serve clients, regardless of the switch.
+Unlike the latest release, BootUI checks Tailscale access after source admission and before
+Host and write checks. Always refuse `Tailscale-Funnel-Request` (`FUNNEL_REQUEST`). `OFF` (default) and
+`AUTO` refuse any `Tailscale-*` header (`TAILSCALE_DISABLED`). In either mode, the `X-Forwarded-For`
+and `X-Forwarded-Host` pair without Tailscale headers is refused as `AMBIGUOUS_PROXY`.
+A generic forwarding header alone retains the existing policy when off.
+`ON` requires one valid `Tailscale-User-Login` for those requests and for `Forwarded` or either forwarding
+header alone. Missing, ambiguous or invalid logins yield `NO_TAILNET_IDENTITY`; a login outside
+the effective allow-list yields `TAILNET_USER_NOT_ALLOWED`. All use the existing 403 JSON error
+shape. Accept plain ASCII or UTF-8 RFC 2047 Q-encoded logins, compared case-insensitively. No header
+confers socket trust or replaces bearer authentication.
+
+**Unreleased**: `GET <api>/tailscale-access` returns `enabled`, `configuredMode`, `overridden`, `vetoed`,
+`locked`, `canToggle`, `request` (observed origin and nullable, exposure-controlled login), `allowedUserCount`,
+`allowedUsers`, `allowedUserNames`, `temporaryUser`, `configuredHostname`, `lastCheck`, `readiness`,
+`accessLog`, `port`, `uiPath` and `apiPath`. Both paths include the application prefix.
+Only direct local views can see names, logins, temporary status,
+the configured MagicDNS host and the latest check. Metadata-only exposure hides names, logins, host
+and check. Re-evaluate readiness and host membership on each read without contacting the daemon.
+The log has process-lifetime `allowed` and `denied` totals, denial counts `byReason` and the last 50 decisions
+in `recent` (newest first: `time` in epoch milliseconds, `login`, `displayName`, `method`, sanitized `path`, `allowed`, `reason`).
+Record policy refusals, refused toggles and detected requests. A downstream 401 or 403 counts as denied;
+other statuses count as allowed, regardless of operation success. Do not record query strings.
+Direct local views show the captured display name or username. For an unlisted identity, derive a username
+only from a bounded, screened email-shaped login. Metadata-only capture or display omits names and logins.
+Full logins require direct local FULL exposure. Capturing an unlisted login also requires FULL exposure,
+a valid decoded login of at most 254 characters and secret screening.
+`POST <api>/tailscale-access/toggle` sets `enabled` or flips it on null, returning the same status.
+Both directions require a raw loopback peer without proxy markers and a writable panel. Changes apply to
+the next request, not existing streams, and expire at restart. Hiding the panel does not affect access.
+The same direct, writable and unlocked restrictions apply to `POST /check` and `POST /local-user` under
+this path. Neither changes the switch, starts Serve or edits properties. The latest release has none of these endpoints.
+
+`/check` returns `checkedAt` (epoch milliseconds), `source`, `connection`, exposure-controlled `login`,
+`displayName` and `hostname`, nullable `hostAllowed`, `temporaryHost`, `magicDns`, `serve`, `funnel`, `httpsPort`, `message`
+and `checkId`. Report `httpsPort` only when Funnel is known to be off and the MagicDNS HTTPS listener
+forwards exactly the UI mount to the same path on this application's loopback HTTP port. If the API is
+outside the UI mount, require its own matching handler on that listener. Never accept a root proxy or
+extra handlers for automatic discovery. Cache one observation until the next check or restart. The panel calls `/check`
+after an acknowledged switch to ON or an explicit recheck, never on page load. Reads are limited to one
+check at a time, 3 seconds and 1 MiB per read. Unknown sharing flags are null.
+Only a check started during the current locally switched-on session can enable `temporaryHost`.
+It adds the detected MagicDNS name and HTTPS port to the effective Host policy only for an allowed
+Serve identity over raw loopback. Port 443 may be omitted. `hostAllowed` includes this temporary match.
+Switching off, restarting or starting a replacement check clears the previous grant. A stale check,
+startup `ON` alone, a missing route or an unknown Funnel state cannot authorize a host.
+With no configured or temporary users and a personal login, `/local-user` accepts `{"action":"allow","checkId":"..."}`
+for the last check within two minutes and rechecks the local login before granting access.
+Metadata-only exposure disables this grant. `{"action":"remove"}`
+revokes only a temporary grant. A stale or inapplicable action returns 409. No login comes from the browser.
+
 Rules:
 
 - Bind to local development only.
@@ -3949,7 +4007,7 @@ Rules:
   `bootui.allow-non-localhost=true` alone does not make a source trusted. Host and cross-site-write checks still apply. The
   SPA exchanges the startup token for an HTTP-only, same-site session cookie so SSE and downloads work;
   programmatic clients use the standard HTTP bearer authorization scheme.
-- Validate the `Host` header against the built-in loopback names plus `bootui.allowed-hosts` to defend against
+- Validate `Host` against built-in loopback names, `bootui.allowed-hosts` or the scoped Serve address above to defend against
   DNS-rebinding attacks, rejecting a present but malformed authority the same way as a disallowed hostname (only a
   genuinely missing or blank `Host` is allowed), and reject cross-site state-changing requests (via
   `Origin`/`Sec-Fetch-Site`) so mutating endpoints stay protected even when Spring Security is absent.
@@ -4302,6 +4360,13 @@ Design rules:
   precedence. The Markdown summary shows at most 50 sanitized rule summaries, prioritizes threshold-meeting findings,
   names stable assessment error codes, and states when additional summaries remain in the complete bundle; raw finding
   text is never included.
+- **Unreleased**: unlike the latest release, `bootui run` accepts mutually exclusive `--tailscale` and
+  `--no-tailscale`. The launcher requires the integration to acknowledge a locked ON or vetoed OFF policy
+  respectively. Only an explicit managed launch can start foreground Serve after verifying the app and
+  an empty Serve configuration. Require the API under the UI mount and use the verified UI path for
+  both `--set-path` and the loopback target. Never fall back to `/`.
+  `bootui run --off <run-id>` requests cleanup from the owning launcher,
+  never a global reset. The access setting remains locked until the application exits.
 - `bootui run [--no-agent] [--no-mcp]` is a local launch, not an MCP tool. It needs no running
   target and skips the passive update check. Use Spring Boot with Maven `spring-boot:run` or single-project
   Gradle `bootRun`, or Quarkus with standalone Maven `quarkus:dev` or single-project Gradle `quarkusDev` (JVM dev mode only).
@@ -4410,6 +4475,7 @@ collapsible:
 - Developer tools:
   - MCP Server.
   - Command Line.
+  - Tailscale Access.
   - Maven Dashboard.
   - Spring DevTools.
   - Dev Services.

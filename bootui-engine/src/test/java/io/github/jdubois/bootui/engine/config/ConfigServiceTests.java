@@ -133,6 +133,24 @@ class ConfigServiceTests {
     }
 
     @Test
+    void fullExposureDoesNotPublishTheTailnetAllowlist() {
+        FakeProvider provider = new FakeProvider()
+                .entry("BOOTUI_TAILSCALE_ALLOWED_USERS", "dev@example.org", "env")
+                .entry("bootui.tail-scale.allowed-users[0]", "tester@example.org", "app")
+                .profileSource(
+                        "application-dev.properties",
+                        "dev",
+                        new ConfigEntry("bootui.tailscale.allowedUsers[0]", "dev@example.org", "app"));
+        for (var mode : List.of(ValueExposure.FULL, ValueExposure.MASKED)) {
+            ConfigService service = new ConfigService(provider, exposure(mode, false));
+            assertThat(service.list(null, null, false, null, null).properties())
+                    .extracting(ConfigPropertyDto::value)
+                    .containsExactly("******", "******");
+            assertThat(service.profiles().toString()).doesNotContain("@example.org");
+        }
+    }
+
+    @Test
     void groupsProfileSourcesAndMasksValues() {
         FakeProvider provider = new FakeProvider()
                 .activeProfiles("dev")

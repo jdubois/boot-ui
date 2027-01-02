@@ -87,6 +87,7 @@ import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.reactivesecurity.ReactiveSecurityAdvisorService;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
 import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
+import io.github.jdubois.bootui.engine.safety.TailscaleAccessState;
 import io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder;
 import io.github.jdubois.bootui.engine.telemetry.TelemetryStore;
 import io.github.jdubois.bootui.engine.transactions.TransactionRecorder;
@@ -248,6 +249,7 @@ import tools.jackson.databind.ObjectMapper;
     ActionBusyExceptionHandler.class,
     AdvisorViolationExceptionHandler.class,
     PanelsController.class,
+    TailscaleAccessController.class,
     BeansController.class,
     ConditionsController.class,
     ConfigController.class,
@@ -633,11 +635,13 @@ public class BootUiReactiveAutoConfiguration {
 
     @Bean
     public ReactiveLocalhostOnlyFilter bootUiReactiveLocalhostOnlyFilter(
-            BootUiProperties properties, Environment environment) {
+            BootUiProperties properties, Environment environment, TailscaleAccessState tailscale) {
         // Same rationale as LocalhostOnlyFilter: builds its own ContainerGatewayDetector so it can
         // auto-trust the container default gateway per bootui.trust-container-gateway.
         return new ReactiveLocalhostOnlyFilter(
-                properties, io.github.jdubois.bootui.autoconfigure.safety.NativeForwarding.enabled(environment));
+                properties,
+                io.github.jdubois.bootui.autoconfigure.safety.NativeForwarding.enabled(environment),
+                tailscale);
     }
 
     @Bean

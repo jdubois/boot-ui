@@ -9,6 +9,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Tailscale Access.** See setup warnings inline and identify users in the local log of allowed and denied requests
+  ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
+- **Tailscale setup.** Turning on access checks the host and offers a Serve command or URL for BootUI only
+  ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
+- **Automatic Serve address.** Allow the detected hostname and port for listed users without editing properties or
+  restarting ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
+- **Managed Tailscale launch.** `bootui run --tailscale` forwards the BootUI path without sharing the app root
+  ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 - **Boxed numbers in Memory.** See when numeric wrappers and characters take up a large share of the class histogram
   ([#1971](https://github.com/jdubois/boot-ui/issues/1971)).
 - **Captured dumps tab.** Jump directly to the latest heap dump and see where to open it in a local analyzer
@@ -25,6 +33,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **MCP server.** MCP now starts by default in local development without remote access or proxy trust.
   Set `bootui.mcp.enabled=OFF` to start it disabled.
 - **Application homepage.** The link back to your running application moved from Scorecard to Home.
+- **Remote sign-in.** The unlock screen explains where to find a generated BootUI token and when to use a configured one.
+- **Proxy detection.** BootUI rejects requests with both `X-Forwarded-For` and `X-Forwarded-Host` but no
+  Tailscale identity, including from [trusted proxies](docs/setup/environments.md#custom-proxies-bridges-or-lan-setups).
 - **BootUI homepage.** The quickstart and reference sections align with the rest of the page. Copy a launch prompt
   for your coding agent first, or switch to manual installation.
 - **Docker sample quickstart.** The sample container is named `bootui` so it's easy to find in Portainer.
@@ -35,6 +46,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reporting a malformed checksum.
 - **Pentesting coverage.** Reports and docs distinguish passive hygiene checks from active Glass-Box probing
   ([#1973](https://github.com/jdubois/boot-ui/issues/1973)).
+
+### Security
+
+- **Tailscale access defaults to off.** BootUI blocks detected Funnel requests in every mode and requires a
+  listed identity for Serve access ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
+- **Tailscale guidance.** The [setup guide](docs/setup/environments.md#direct-access-over-a-tailnet) explains why
+  a loopback proxy can bypass API token checks ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 
 ## [2.9.0] - 2026-12-28
 

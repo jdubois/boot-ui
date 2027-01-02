@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -23,6 +24,22 @@ import org.springframework.mock.web.MockHttpServletResponse;
  * allow-list, cross-site-write, bearer-token and per-panel policy guards.</p>
  */
 class BootUiGuardPathMatchingTests {
+
+    @Test
+    void protectsTheContainerDispatchIndependentlyOfTheExternalPrefix() throws Exception {
+        var raw = new MockHttpServletRequest("GET", "/bootui/api/config");
+        raw.setServletPath("/bootui/api/config");
+        raw.setRemoteAddr("192.0.2.1");
+        var wrapped = new HttpServletRequestWrapper(raw) {
+            @Override
+            public String getRequestURI() {
+                return "/external/bootui/api/config";
+            }
+        };
+        var response = new MockHttpServletResponse();
+        new LocalhostOnlyFilter(new BootUiProperties()).doFilter(wrapped, response, new MockFilterChain());
+        assertThat(response.getStatus()).isEqualTo(403);
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"/%62ootui/api/config", "/bootui;x=1/api/config"})

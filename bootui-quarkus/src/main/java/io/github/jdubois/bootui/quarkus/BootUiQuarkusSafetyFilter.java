@@ -10,6 +10,7 @@ import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision.Allow;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision.Reject;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardRequest;
+import io.github.jdubois.bootui.engine.safety.TailscaleAccessState;
 import io.github.jdubois.bootui.quarkus.cli.QuarkusRun;
 import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.core.http.HttpServerRequest;
@@ -85,6 +86,7 @@ public class BootUiQuarkusSafetyFilter {
     private final Config config;
     private final boolean launched;
     private final LocalhostGuard guard = new LocalhostGuard();
+    private final TailscaleAccessState tailscale;
     private final ContainerGatewayDetector gatewayDetector;
     private final AtomicBoolean warnedForwardedAuthority = new AtomicBoolean();
 
@@ -99,6 +101,7 @@ public class BootUiQuarkusSafetyFilter {
 
     BootUiQuarkusSafetyFilter(Config config, ContainerGatewayDetector gatewayDetector) {
         this.config = config;
+        this.tailscale = QuarkusTailscale.state(config);
         this.launched = QuarkusRun.current() != null;
         this.gatewayDetector = gatewayDetector;
     }
@@ -116,6 +119,10 @@ public class BootUiQuarkusSafetyFilter {
         filters.register(this::handle, PRIORITY);
     }
 
+    public TailscaleAccessState tailscale() {
+        return tailscale;
+    }
+
     void handle(RoutingContext rc) {
         String relativePath = bootUiRelativePath(rc.normalizedPath());
         if (!isBootUiRequest(relativePath)) {
@@ -125,9 +132,12 @@ public class BootUiQuarkusSafetyFilter {
 
         rc.addHeadersEndHandler(ignored -> applySecurityHeaders(rc.response(), relativePath));
 
-        LocalhostGuardDecision decision = guard.decide(toGuardRequest(rc), buildConfig());
+        var request = toGuardRequest(rc);
+        var identity = QuarkusTailscale.identity(rc.request());
+        LocalhostGuardDecision decision = guard.decide(request, buildConfig(), tailscale, identity);
 
         if (decision instanceof Reject reject) {
+            tailscale.refused(identity, reject, request.method(), rc.normalizedPath());
             logRejection(reject, rc);
             reject(rc, reject.message());
             return;
@@ -135,6 +145,12 @@ public class BootUiQuarkusSafetyFilter {
 
         if (decision instanceof Allow allow && allow.trustedViaGateway()) {
             warnTrustedGatewayOnce(allow.trustedGateway());
+        }
+        rc.put(TailscaleAccessState.REQUEST, new TailscaleAccessState.Request(identity, request.remoteAddr()));
+        if (TailscaleAccessState.observesResponse(identity, request.method(), rc.normalizedPath())) {
+            String path = rc.normalizedPath();
+            rc.addHeadersEndHandler(ignored -> tailscale.responded(
+                    identity, request.method(), path, rc.response().getStatusCode()));
         }
         rc.next();
     }
@@ -393,6 +409,8 @@ public class BootUiQuarkusSafetyFilter {
         HttpServerRequest request = rc.request();
         String path = rc.normalizedPath();
         switch (reject.reason()) {
+            case AMBIGUOUS_PROXY, TAILSCALE_DISABLED, FUNNEL_REQUEST, NO_TAILNET_IDENTITY, TAILNET_USER_NOT_ALLOWED ->
+                LOG.debugf("BootUI rejected a proxied request: %s", reject.reason());
             case NON_LOOPBACK_SOURCE ->
                 LOG.warnf("BootUI rejected non-loopback request from %s to %s", rawPeerAddress(request), path);
             case DISALLOWED_HOST ->

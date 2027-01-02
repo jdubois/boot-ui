@@ -158,6 +158,11 @@ final class DocsCommand implements Callable<Integer> {
                 "Non-standard runtimes",
                 "Docker, WSL, dev containers, port forwarding, and custom mounts"));
         topics.add(new Topic(
+                "setup-tailscale",
+                "setup/tailscale.md",
+                "Tailscale Serve",
+                "Identity checks, tailnet access, and safe route cleanup"));
+        topics.add(new Topic(
                 "setup-troubleshooting",
                 "setup/troubleshooting.md",
                 "Troubleshooting",

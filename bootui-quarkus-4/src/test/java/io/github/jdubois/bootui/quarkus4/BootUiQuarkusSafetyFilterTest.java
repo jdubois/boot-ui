@@ -401,6 +401,7 @@ class BootUiQuarkusSafetyFilterTest {
             String method, String path, String peer, String hostHeader, String origin, String secFetchSite) {
         HttpServerRequest request = mock(HttpServerRequest.class);
         when(request.method()).thenReturn(HttpMethod.valueOf(method));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         when(request.remoteAddress()).thenReturn(SocketAddress.inetSocketAddress(54321, peer));
         io.vertx.core.http.HttpConnection connection = mock(io.vertx.core.http.HttpConnection.class);
         when(request.connection()).thenReturn(connection);

@@ -106,6 +106,7 @@ const groups = [
       'setup/build-tools.md',
       'setup/activation.md',
       'setup/environments.md',
+      'setup/tailscale.md',
       'setup/troubleshooting.md'
     ]
   },

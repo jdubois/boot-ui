@@ -23,7 +23,7 @@ HTML error handler, not an application's own exception handler.
 require a local Maven project on both Spring stacks.
 **Unreleased:** [Gradle Build](features/advisors.md#gradle-build) provides offline checks on both stacks.
 
-The WebFlux adapter serves the large majority of the panel surface — the same 65-panel manifest the servlet adapter
+The WebFlux adapter serves the large majority of the panel surface — the same 66-panel manifest the servlet adapter
 reports, including the action-capable **Java Agent** panel with its runtime sensor switches, the view-only
 **Side Effects** panel whose sensor controls use the Java Agent policy,
 the view-only **Code Inventory** panel, and **Code Paths** with its method probes and baseline comparison, minus the one panel
@@ -348,6 +348,7 @@ assets still target a JVM process and Spring's checkpoint lifecycle; they do not
 | HTTP Exchanges | `ReactiveHttpExchangeRepositoryConfiguration` supplies BootUI's failure-preserving `BootUiHttpExchangeRepository` and `BootUiHttpExchangesWebFilter`, a subclass of Actuator's reactive `HttpExchangesWebFilter`, instead of the servlet filter — same DTO, same UI, same capture semantics, including skipping BootUI's own requests below the WebFlux base path and the shared `bootui.activity.request-slow-threshold-ms`. Route rankings take the WebFlux handler pattern from `HttpExchangeTraceRegistry`, which `ReactiveHttpExchangeTraceFilter` fills only when OpenTelemetry is present, as it is with the BootUI starter. Without OpenTelemetry, a path is matched against the WebFlux routes the Mappings provider reads from Actuator's `dispatcherHandlers` descriptions, as on Spring MVC; a path no declared route matches falls back to a masked path, and the rankings state that limitation |
 | MCP Server     | `ReactiveBootUiMcpController` — same `BootUiMcpService`, `McpServerState`, and `McpProtocol` as the servlet `BootUiMcpController`; only the transport differs (`DataBuffer` payload assembly with the same `bootui.mcp.max-payload-bytes` limit, and tool execution offloaded to `Schedulers.boundedElastic()`); a modern progress call streams explicitly flushed raw `Flux<DataBuffer>` SSE frames whose cancelled subscription cancels the call |
 | Command Line   | `ReactiveBootUiCliController` — same `CliService` and the same `/bootui/api/cli` contract and statuses as the servlet `BootUiCliController`, with tool invocation offloaded to `Schedulers.boundedElastic()` because BootUI's tools call blocking diagnostics |
+| Tailscale Access | **Unreleased**: same local switch, configuration check and temporary account as MVC. Not available in the latest release. |
 
 ::: details REST API declared error contract needs no reactive binding
 

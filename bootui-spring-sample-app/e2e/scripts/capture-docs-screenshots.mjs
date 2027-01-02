@@ -821,6 +821,72 @@ const mcpServerTools = cliManifest.tools
   )
   .map((tool) => mcpTool(tool.name, tool.summary, tool.panel, tool.action))
 
+const tailscaleAccess = {
+  enabled: true,
+  configuredMode: 'OFF',
+  overridden: true,
+  locked: false,
+  vetoed: false,
+  canToggle: true,
+  request: {origin: 'DIRECT', login: null},
+  allowedUserCount: 1,
+  allowedUsers: ['******'],
+  allowedUserNames: ['Alex Example'],
+  configuredHostname: null,
+  temporaryUser: true,
+  lastCheck: {
+    checkedAt: Date.UTC(2026, 11, 28, 10, 32, 10),
+    source: 'LocalAPI',
+    connection: 'CONNECTED',
+    login: '******',
+    displayName: 'Alex Example',
+    hostname: 'dev.example.ts.net',
+    hostAllowed: true,
+    temporaryHost: true,
+    magicDns: true,
+    serve: true,
+    httpsPort: 8443,
+    funnel: false,
+    message: null,
+    checkId: null
+  },
+  readiness: [
+    {
+      id: 'token',
+      severity: 'INFO',
+      message: 'Tailscale Serve uses your Tailscale identity, not a BootUI token.',
+      fix: 'Direct remote access is separate. See Setup and cleanup for token instructions.'
+    }
+  ],
+  accessLog: {
+    allowed: 1,
+    denied: 1,
+    byReason: {TAILNET_USER_NOT_ALLOWED: 1},
+    recent: [
+      {
+        time: Date.UTC(2026, 11, 28, 10, 32, 30),
+        method: 'GET',
+        path: '/bootui/api/panels',
+        login: '******',
+        displayName: 'Alex Example',
+        allowed: true,
+        reason: null
+      },
+      {
+        time: Date.UTC(2026, 11, 28, 10, 32, 21),
+        method: 'GET',
+        path: '/bootui/',
+        login: '******',
+        displayName: 'sam',
+        allowed: false,
+        reason: 'TAILNET_USER_NOT_ALLOWED'
+      }
+    ]
+  },
+  port: 8080,
+  uiPath: '/bootui',
+  apiPath: '/bootui/api'
+}
 const mcpServer = {
   enabled: true,
   configuredMode: 'ON',
@@ -6752,6 +6818,14 @@ const screenshots = [
       }
     }
   ],
+  [
+    'tailscale-access',
+    'Tailscale Access',
+    'bootui-tailscale-access.webp',
+    async (page) => {
+      await page.getByRole('button', {name: 'Copy URL', exact: true}).waitFor()
+    }
+  ],
   ['devtools', 'Spring DevTools', 'bootui-devtools.webp', waitForText('Development property defaults')],
   ['dev-services', 'Dev Services', 'bootui-dev-services.webp', waitForText('postgres')]
 ]
@@ -7189,6 +7263,7 @@ async function handleApiRoute(route) {
   if (endpoint === 'http-probe') return fulfillJson(route, probeResponse(postDataJson(request)))
   if (endpoint === 'devtools') return fulfillJson(route, devTools)
   if (endpoint === 'mcp-server' || endpoint === 'mcp-server/toggle') return fulfillJson(route, mcpServer)
+  if (endpoint === 'tailscale-access') return fulfillJson(route, tailscaleAccess)
   if (endpoint === 'cli') return fulfillJson(route, cli)
   if (endpoint === 'dev-services') return fulfillJson(route, devServices)
   if (endpoint === 'dev-services/compose:redis/logs') {

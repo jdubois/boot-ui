@@ -121,6 +121,7 @@ class ReactiveDeveloperPagesConfiguration {
             return Mono.deferContextual(ctx -> {
                 ServerRequest request = ctx.get(REQUEST);
                 var http = request.exchange().getRequest();
+                if (!localhost.permitsDeveloperPage(http)) return Mono.empty();
                 var headers = http.getHeaders();
                 var peer = new LocalhostGuardRequest(
                         http.getMethod().name(),

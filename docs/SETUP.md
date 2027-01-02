@@ -157,6 +157,9 @@ editing `pom.xml` or your Gradle build. It reuses a compatible starter or extens
 
 <RunQuickstart />
 
+**Unreleased**: the latest release does not support the [opt-in Tailscale launch](CLI.md#run-from-source).
+An ordinary launch remains local.
+
 For a multi-module Spring Boot project, run `bootui run` from the application module, not the reactor root.
 If it depends on sibling modules, [install them first](CLI.md#run-from-source).
 

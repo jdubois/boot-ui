@@ -1,5 +1,6 @@
 package io.github.jdubois.bootui.engine.config;
 
+import io.github.jdubois.bootui.core.KeywordPatternMasker;
 import io.github.jdubois.bootui.core.SecretMasker;
 import io.github.jdubois.bootui.core.ValueExposure;
 import io.github.jdubois.bootui.core.dto.ConfigPropertyDto;
@@ -120,9 +121,7 @@ public final class ConfigService {
         boolean masked = false;
         if (valueExposure == ValueExposure.METADATA_ONLY) {
             displayValue = null;
-        } else if (valueExposure == ValueExposure.MASKED
-                && maskSecrets
-                && masker.shouldMask(entry.name(), entry.value())) {
+        } else if (shouldMask(entry.name(), entry.value(), valueExposure, maskSecrets)) {
             displayValue = SecretMasker.MASKED_VALUE;
             masked = true;
         }
@@ -152,8 +151,10 @@ public final class ConfigService {
                 || PagedList.contains(text(property.defaultValue()), query);
     }
 
-    private boolean shouldMask(String key, String value, ValueExposure valueExposure, boolean maskSecrets) {
-        return valueExposure == ValueExposure.MASKED && maskSecrets && masker.shouldMask(key, value);
+    private boolean shouldMask(String key, Object value, ValueExposure valueExposure, boolean maskSecrets) {
+        // Only the direct-local access panel may disclose the configured identity list.
+        return (valueExposure != ValueExposure.METADATA_ONLY && KeywordPatternMasker.isTailnetAllowlist(key))
+                || (valueExposure == ValueExposure.MASKED && maskSecrets && masker.shouldMask(key, value));
     }
 
     private String displayValue(String key, String value, ValueExposure valueExposure, boolean maskSecrets) {

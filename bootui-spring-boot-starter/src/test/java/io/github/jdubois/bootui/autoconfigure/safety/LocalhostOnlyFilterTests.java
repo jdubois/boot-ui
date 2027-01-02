@@ -28,6 +28,18 @@ class LocalhostOnlyFilterTests {
     }
 
     @Test
+    void trustedProxyDoesNotResolveAnAmbiguousServeRequest() throws Exception {
+        properties.setTrustedProxies(new String[] {"172.16.0.0/12"});
+        var request = bootUiRequest("/bootui/api/overview", "172.17.0.2");
+        request.addHeader("X-Forwarded-Host", "localhost");
+        request.addHeader("X-Forwarded-For", "192.0.2.1");
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).contains("X-Forwarded-For and X-Forwarded-Host");
+    }
+
+    @Test
     void allowsLoopbackIpv4Request() throws Exception {
         MockHttpServletRequest request = bootUiRequest("/bootui/api/overview", "127.0.0.1");
         MockHttpServletResponse response = new MockHttpServletResponse();

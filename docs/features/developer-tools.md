@@ -240,6 +240,31 @@ no response-limit counter, because the command-line facade applies no response b
 
 :::
 
+## Tailscale Access
+
+**Unreleased**: the latest release has no Tailscale Access panel or access log.
+
+![Tailscale Access showing the host check, allowed users and BootUI URL together](../images/bootui-tailscale-access.webp)
+
+The switch controls the BootUI console and API only. Your application's routes and permissions stay unchanged.
+Access is off by default. Open BootUI directly on loopback to enable [Serve](../setup/tailscale.md)
+access until restart. Only [listed users](../PROPERTIES.md#tailscale-identity) can connect. BootUI
+always refuses detected Funnel traffic. The switch never starts or stops Tailscale.
+
+The access controls show setup warnings and the last local Tailscale check with its timestamp.
+Turning access on checks Tailscale and automatically allows the matching Serve address for listed users
+until you turn access off or restart. If you start Serve later, select **Check Tailscale configuration**.
+**Copy command** copies the [path-specific setup command](../setup/tailscale.md#connect-and-disconnect) without running it.
+If the API lives outside the console path, [configure both paths](../setup/tailscale.md#custom-paths) instead.
+If **Allowed users** is empty, confirm the account in Tailscale and select **Allow this user until restart**.
+You can remove it here without restarting. Neither action changes the access switch.
+
+Select **Refresh log** to see allowed and denied requests. **Allowed** means access was granted, even if
+the operation failed. Expand **Denials by reason since startup** for totals across the current run.
+BootUI keeps the latest 50 decisions in memory. The local log shows the display name or username
+when available. Remote views hide names. Direct local browsing does not fill the log.
+Expand **Setup and cleanup** for commands and token guidance. Hiding the panel does not change access.
+
 ## Maven Dashboard
 
 ![Maven module timings and build comparison](../images/bootui-build.webp)

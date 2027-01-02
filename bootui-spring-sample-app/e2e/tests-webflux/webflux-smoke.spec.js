@@ -15,6 +15,7 @@ import {registerFeedbackPopoverTests} from '../scenarios/feedback-popover.js'
 import {registerArchivedRouteBreakdownTest} from '../scenarios/archived-route-breakdown.js'
 import {registerApiExposureTest} from '../scenarios/api-exposure.js'
 import {registerDeveloperPagesTests} from '../scenarios/developer-pages.js'
+import {registerTailscaleAccessTests} from '../scenarios/tailscale-access.js'
 
 registerThreadAnalysisTests(test, expect, acceptConfirm)
 registerActionPolicyTests(test, expect)
@@ -30,6 +31,7 @@ registerFeedbackPopoverTests(test, expect)
 registerArchivedRouteBreakdownTest(test, expect)
 registerApiExposureTest(test, expect)
 registerDeveloperPagesTests(test, expect)
+registerTailscaleAccessTests(test, expect)
 
 async function expandAllSidebarGroups(page) {
   const toggles = page.locator('aside .bootui-nav-group__toggle')
@@ -155,6 +157,7 @@ test.describe('BootUI on Spring WebFlux', () => {
       {id: 'activity', heading: /Live Activity/},
       {id: 'mcp-server', heading: /^MCP Server/},
       {id: 'cli', heading: /^Command Line/},
+      {id: 'tailscale-access', heading: /^Tailscale Access/},
       {id: 'rest-client-trace', heading: /REST Client/}
     ]
 

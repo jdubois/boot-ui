@@ -142,6 +142,7 @@ import io.github.jdubois.bootui.engine.postgres.PostgresRowLimits;
 import io.github.jdubois.bootui.engine.rabbit.RabbitActivityRecorder;
 import io.github.jdubois.bootui.engine.restapi.RestApiScanner;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
+import io.github.jdubois.bootui.engine.safety.TailscaleAccessState;
 import io.github.jdubois.bootui.engine.scheduled.ScheduledTaskRunStore;
 import io.github.jdubois.bootui.engine.scheduled.ScheduledTasksService;
 import io.github.jdubois.bootui.engine.sideeffects.JournalExecutions;
@@ -250,6 +251,19 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMappi
  */
 @Configuration(proxyBeanMethods = false)
 public class BootUiEngineConfiguration {
+
+    @Bean
+    TailscaleAccessState bootUiTailscaleAccessState(
+            BootUiProperties properties, Environment environment, BootUiExposure exposure) {
+        BootUiRun launch = BootUiRun.from(environment);
+        var settings = properties.getTailscale();
+        return new TailscaleAccessState(
+                settings.getEnabled().name(),
+                List.of(settings.getAllowedUsers()),
+                launch == null ? null : launch.getSource().tailscale(),
+                List.of(properties.getAllowedHosts()),
+                exposure::valueExposure);
+    }
 
     /**
      * This application-context start, as one run ({@code docs/PLAN-v2.md} §5.1). Deliberately eager, unlike the
@@ -2574,6 +2588,10 @@ final class BootUiInstanceLeaseLifecycle implements ApplicationListener<Applicat
         }
         status.setProperty(
                 "mcp", Boolean.toString(context.getBean(McpServerState.class).isEnabled()));
+        if (launch.getSource().tailscale() != null) {
+            status.setProperty(
+                    "tailscale", context.getBean(TailscaleAccessState.class).launchConstraint());
+        }
         status.setProperty(
                 "agent", context.getBean(JavaAgentService.class).report().state());
         launch.ready(true, status);

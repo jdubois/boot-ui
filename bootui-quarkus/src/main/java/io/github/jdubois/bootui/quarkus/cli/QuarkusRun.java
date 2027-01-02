@@ -4,10 +4,12 @@ import io.github.jdubois.bootui.engine.cli.LaunchSignal;
 import io.github.jdubois.bootui.engine.correlation.RunIdentity;
 import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
 import io.github.jdubois.bootui.engine.safety.LocalDevelopmentPolicy;
+import io.github.jdubois.bootui.quarkus.BootUiQuarkusSafetyFilter;
 import io.github.jdubois.bootui.quarkus.QuarkusActivation;
 import io.github.jdubois.bootui.quarkus.QuarkusBootUiPaths;
 import io.quarkus.runtime.LaunchMode;
 import io.smallrye.config.SmallRyeConfig;
+import jakarta.enterprise.inject.spi.CDI;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -228,6 +230,10 @@ public final class QuarkusRun {
             }
         }
         status.setProperty("mcp", Boolean.toString(mcp));
+        if (launch.tailscale() != null) {
+            var filter = CDI.current().select(BootUiQuarkusSafetyFilter.class).get();
+            status.setProperty("tailscale", filter.tailscale().launchConstraint());
+        }
         status.setProperty("agent", agent);
         launch.ready(true, status);
     }

@@ -77,6 +77,7 @@ const PANEL_HEADINGS = {
   spring: /^Quarkus/,
   'mcp-server': /^MCP Server/,
   cli: /^Command Line/,
+  'tailscale-access': /^Tailscale Access/,
   devtools: /^Spring DevTools/,
   'dev-services': /^Dev Services/
 }
@@ -244,6 +245,6 @@ test.describe('BootUI app shell (Quarkus)', () => {
     await page.getByRole('button', {name: /Developer tools\s+\d+/}).click()
     await expect(
       page.getByRole('group', {name: 'Developer tools panels'}).locator('.bootui-nav-link__label')
-    ).toHaveText(['MCP Server', 'Command Line', 'Maven Dashboard', 'Dev Services'])
+    ).toHaveText(['MCP Server', 'Command Line', 'Tailscale Access', 'Maven Dashboard', 'Dev Services'])
   })
 })

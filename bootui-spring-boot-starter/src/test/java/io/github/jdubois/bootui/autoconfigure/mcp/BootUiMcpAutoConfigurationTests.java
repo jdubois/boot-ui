@@ -276,6 +276,7 @@ class BootUiMcpAutoConfigurationTests {
                                     BootUiPanels.HTTP_PROBE,
                                     BootUiPanels.MCP_SERVER,
                                     BootUiPanels.CLI,
+                                    BootUiPanels.TAILSCALE_ACCESS,
                                     BootUiPanels.RUNTIME_INSIGHTS)
                             .contains(panel))
                     .collect(Collectors.toSet());
@@ -286,6 +287,7 @@ class BootUiMcpAutoConfigurationTests {
                     .collect(Collectors.toSet());
 
             assertThat(passivePanels).containsAll(expectedPanels);
+            assertThat(tools).extracting(McpTool::panelId).doesNotContain(BootUiPanels.TAILSCALE_ACCESS);
             assertBoundedActions(tools, availablePanels);
             assertThat(tools)
                     .extracting(McpTool::name)

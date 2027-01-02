@@ -62,8 +62,8 @@ bypasses only the first:
    `bootui.trusted-proxies`, or an auto-detected container gateway trusted by
    `bootui.trust-container-gateway`. Forwarded client-address headers are not
    consulted.
-2. A present `Host` header must use a built-in loopback name or a hostname in
-   `bootui.allowed-hosts`.
+2. A present `Host` header must use a built-in loopback name, a hostname in
+   `bootui.allowed-hosts`, or the temporary Serve address described below.
 3. On writes, a present `Sec-Fetch-Site` must be `same-origin` or `none`; `same-site`, `cross-site`
    and invalid values are refused. A present `Origin` must be a serialized HTTP(S) origin with the
    same host (no path, credentials, query or fragment). Unless browser metadata says `same-origin`,
@@ -86,6 +86,22 @@ proxy's BootUI route; address/protocol forwarding alone remains supported. This 
 raw peer as trusted: those callers remain authentication-free, but the `Host`
 and cross-site-write checks still apply. Scope these trust mechanisms to
 controlled local/development networks.
+
+**Unreleased** clarification for the latest release: the `Host` allow-list and cross-site write checks mitigate
+DNS rebinding and cross-site requests, not client impersonation. When a reverse proxy connects over loopback, BootUI trusts
+the proxy's clients without checking the API token. Enforce access at the proxy or network boundary.
+
+**Unreleased**: unlike the latest release, BootUI refuses detected Tailscale requests to its UI and API by default.
+BootUI never authorizes or blocks access to other application routes. Keep those routes out of Serve:
+forward the BootUI path to the same backend path, not to `/`. Restrict the listener with tailnet grants.
+`ON` requires a listed identity. Detected Funnel traffic is always refused. An allowed login never substitutes
+for socket trust, authentication, Host or write checks. Serve must be the only proxy and replace client input.
+When switched on locally, BootUI can accept the exact MagicDNS hostname and port from a local check of
+the console's HTTPS Serve route, only for allowed identities over loopback. This does not change the
+configured Host list. A recheck replaces the temporary address; switching off or restarting clears it.
+Forwarding without headers can look local. The switch does not control an independently bound listener.
+See [detection rules](docs/PROPERTIES.md#tailscale-identity),
+[Tailscale Serve](docs/setup/tailscale.md) and [direct tailnet access](docs/setup/environments.md#direct-access-over-a-tailnet).
 
 `bootui.allow-non-localhost=true` bypasses only the source restriction, not the Host or write checks,
 and does **not** mark the peer as trusted.

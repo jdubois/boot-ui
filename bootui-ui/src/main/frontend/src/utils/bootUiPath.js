@@ -1,6 +1,14 @@
 const DEFAULT_PATH = '/bootui'
 const SAFE_PATH = /^\/[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*$/
 
+export function isBootUiMount(path) {
+  return (
+    typeof path === 'string' &&
+    SAFE_PATH.test(path) &&
+    !path.split('/').some((segment) => segment === '.' || segment === '..')
+  )
+}
+
 export function normalizeBootUiPath(rawPath) {
   return normalizePath(rawPath, true)
 }
@@ -15,16 +23,7 @@ export function normalizeBootUiApplicationPath(rawPath) {
   }
   const normalized = withoutTrailingSlash(rawPath.trim())
   if (normalized === '/') return '/'
-  if (
-    !normalized.startsWith('/') ||
-    normalized
-      .slice(1)
-      .split('/')
-      .some((segment) => segment === '.' || segment === '..') ||
-    normalized.includes('?') ||
-    normalized.includes('#') ||
-    !SAFE_PATH.test(normalized)
-  ) {
+  if (!isBootUiMount(normalized)) {
     throw new Error(`Invalid BootUI application path: '${normalized}'`)
   }
   return normalized + '/'
@@ -38,16 +37,7 @@ function normalizePath(rawPath, rejectInternalChild) {
   if (!path.startsWith('/')) throw new Error("BootUI path must start with '/'")
   while (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1)
   if (path === '/') throw new Error("BootUI path must not be '/'")
-  if (
-    path
-      .slice(1)
-      .split('/')
-      .some((segment) => segment === '.' || segment === '..') ||
-    path.includes('?') ||
-    path.includes('#') ||
-    path.includes('//') ||
-    !SAFE_PATH.test(path)
-  ) {
+  if (!isBootUiMount(path)) {
     throw new Error(`Invalid BootUI path: '${path}'`)
   }
   if (rejectInternalChild && path !== DEFAULT_PATH && path.startsWith(DEFAULT_PATH + '/')) {

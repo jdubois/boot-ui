@@ -40,6 +40,7 @@ Use the installed launcher path to repeat the version and help checks. If unsupp
    not a second starter.
 2. Run `bootui run` from the app directory with only the requested opt-outs. Keep it attached to a terminal the
    user can access. If you cannot, give them the exact command to run there and ask for only the BootUI status lines.
+   Never add --tailscale to a local launch. It shares the whole app and needs separate explicit approval.
    Compilation output and dependency caches are normal. On failure, relay the error and exit status.
 3. Use only this launch's `Console:` and `API:` loopback URLs for read-only checks. Confirm the console opens
    and GET `<API URL>/overview`. Match `run.instanceId` to the instance on the `API:` line. If BootUI is inactive

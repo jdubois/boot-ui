@@ -54,6 +54,7 @@ const DevTools = () => import('./views/DevTools.vue')
 const Traces = () => import('./views/Traces.vue')
 const Ai = () => import('./views/Ai.vue')
 const McpServer = () => import('./views/McpServer.vue')
+const TailscaleAccess = () => import('./views/TailscaleAccess.vue')
 const Cli = () => import('./views/Cli.vue')
 const JavaAgent = () => import('./views/JavaAgent.vue')
 const CodeInventory = () => import('./views/CodeInventory.vue')
@@ -1157,6 +1158,18 @@ export const routes = [
       title: 'Command Line',
       shortcut: 'cl',
       keywords: ['cli', 'command line', 'terminal', 'shell', 'bootui cli', 'ci', 'scripting', 'jbang']
+    }
+  },
+  {
+    path: '/tailscale-access',
+    name: 'tailscale-access',
+    component: TailscaleAccess,
+    meta: {
+      group: groups.developerTools,
+      icon: 'bi-router',
+      title: 'Tailscale Access',
+      shortcut: 'ts',
+      keywords: ['tailnet', 'serve', 'funnel', 'proxy', 'allowed users', 'MagicDNS', 'access log', 'refusals']
     }
   },
   {

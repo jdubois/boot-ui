@@ -14,7 +14,7 @@ import java.util.Set;
  * supplied (not defensively copied) so that {@code allowedHosts} may legitimately contain
  * {@code null} elements — the guard tolerates them.</p>
  *
- * @param allowNonLocalhost when {@code true} the guard bypasses every check (the
+ * @param allowNonLocalhost when {@code true} the guard bypasses only the source check (the
  *     {@code bootui.allow-non-localhost} escape hatch)
  * @param allowedHosts the configured {@code bootui.allowed-hosts} entries (the guard additionally
  *     allows the built-in loopback host names); may contain {@code null}/untrimmed entries

@@ -145,13 +145,31 @@ in place of Spring Boot's default 404 and 500 HTML pages. Restart the applicatio
 | `bootui.developer-pages.server-error` | `true` | Show guidance on 500s. |
 | `bootui.developer-pages.override-application-pages` | `false` | Set to `true` to prefer BootUI over your custom Spring Boot HTML error views, including static files and templates. |
 
+### Tailscale identity
+
+**Unreleased**: the latest release does not check Tailscale identities.
+These properties apply only to BootUI's UI and API, not to other application routes.
+
+| Property | Default | Effect |
+| --- | --- | --- |
+| `bootui.tailscale.enabled` | `OFF` | `OFF` and `AUTO` block detected Tailscale access. `ON` requires an allowed identity for marked proxy requests. Detected Funnel traffic is always blocked. |
+| `bootui.tailscale.allowed-users` | _(empty)_ | Comma-separated exact Tailscale logins, compared without regard to case. An empty list admits nobody unless you [allow the local account until restart](setup/tailscale.md). A configured list cannot be edited in the panel. |
+
+Set these outside console overrides. For access at startup, add the full MagicDNS name to `bootui.allowed-hosts`.
+The [local switch](setup/tailscale.md) can instead allow the exact detected Serve address for this run.
+BootUI treats any `Tailscale-*` header or the combination of `X-Forwarded-For` and `X-Forwarded-Host`
+as possible Serve traffic, even from other proxies. With access on, `Forwarded` or either of those
+`X-Forwarded-*` headers alone also requires an identity. See [limitations](KNOWN-LIMITATIONS.md#tailscale).
+
 ### Remote API authentication
 
 The configured static SPA remains available after non-loopback access is explicitly enabled, but
 the configured API surface requires authentication for a caller whose raw TCP peer is neither loopback, nor within a configured
 `bootui.trusted-proxies` range, nor a gateway trusted by `bootui.trust-container-gateway`.
 `bootui.allow-non-localhost=true` bypasses only source rejection, never this authentication requirement.
-Paste the startup token into the unlock screen; BootUI exchanges it for an HTTP-only,
+For a generated token, find `BootUI bearer token for non-local API access:` in the application's startup log.
+Paste only the value after the colon into **Unlock BootUI**. If you configured `bootui.authentication.token`,
+use that value instead; BootUI never prints it. BootUI exchanges the token for an HTTP-only,
 `SameSite=Strict` session cookie scoped to the browser-visible API path (including the host application's context/root
 path), which also authenticates SSE streams and
 downloads. CLI, MCP, and OTLP clients should send the token using the standard HTTP bearer authorization scheme.
@@ -262,6 +280,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | Instrumentation | Side Effects              | `side-effects`              | `bootui.panels.side-effects.enabled`              | Not applicable; view-only.                |
 | Developer tools | MCP Server                | `mcp-server`                | `bootui.panels.mcp-server.enabled`                | `bootui.panels.mcp-server.read-only`      |
 | Developer tools | Command Line              | `cli`                       | `bootui.panels.cli.enabled`                       | Not applicable; view-only.                |
+| Developer tools | Tailscale Access          | `tailscale-access`          | `bootui.panels.tailscale-access.enabled`          | `bootui.panels.tailscale-access.read-only` |
 | Developer tools | Maven Dashboard           | `build`                     | `bootui.panels.build.enabled`                     | Not applicable; view-only.                |
 | Developer tools | Spring DevTools           | `devtools`                  | `bootui.panels.devtools.enabled`                  | `bootui.panels.devtools.read-only`        |
 | Developer tools | Dev Services              | `dev-services`              | `bootui.panels.dev-services.enabled`              | `bootui.panels.dev-services.read-only`    |

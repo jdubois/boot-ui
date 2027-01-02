@@ -6,6 +6,13 @@ safety.
 
 Items marked **deferred** are not implemented in the current code. They are not promises for a later release.
 
+## Tailscale
+
+**Unreleased**: unlike the latest release, BootUI blocks detected Tailscale traffic by default. A proxy
+that sends both forwarding headers can also be blocked; see [detection rules](PROPERTIES.md#tailscale-identity).
+The switch cannot stop Serve, detect headerless forwarding, block direct IP access or protect other
+application routes. Do not use Funnel, TCP forwarding or another proxy in front of Serve.
+
 ## Durable runtime journal
 
 - **Persistence is optional SQL storage and requires the runtime journal.** It is off by default. The journal must
@@ -112,7 +119,7 @@ See [Quarkus design notes](QUARKUS-SUPPORT.md) for the panel-by-panel detail.
 - **Dev UI coexistence is bounded JVM evidence.** On Quarkus 4, all four clean 4.0.1 telemetry/BootUI Chromium cells passed without
   CSP bypass or server-policy changes. Upstream Dev UI still fetched its Inter font from Google Fonts; the result does
   not establish zero external browser traffic, Dev MCP bridging, native behavior, or compatibility with every host CSP.
-- **55 of the 65 panels ship.** GraalVM, CRaC, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring Security,
+- **56 of the 66 panels ship.** GraalVM, CRaC, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring Security,
   Spring DevTools, and Transactions do not apply to Quarkus; JMS is not available yet.
 - **No transaction capture.** SQL statements carry no transaction id, and `transaction-across-remote-call`,
   `split-transaction-writes`, and `readonly-candidate-transaction` are unavailable. `connection-reacquisition` keeps its count without call sites.

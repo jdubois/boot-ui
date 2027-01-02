@@ -224,7 +224,8 @@ activation, custom build paths or custom dev JVM settings, [install the extensio
 Quarkus on Gradle uses the plugin’s development-only dependency configuration.
 
 ```text
-bootui run [--no-agent] [--no-mcp]
+bootui run [--no-agent] [--no-mcp] [--tailscale | --no-tailscale]
+bootui run --off <run-id>
 ```
 
 Run the command without a file argument. For a repackaged Spring Boot 4 web JAR or WAR, use the
@@ -238,10 +239,24 @@ Packaged Quarkus applications cannot add the extension at runtime.
 - The [local MCP server](AI-AGENTS.md#connect-an-agent-to-the-bootui-mcp-server) lets coding tools query the app.
   `--no-mcp` keeps it off, even through the live toggle. Starting the server neither configures clients nor calls tools.
 
-Use `bootui run --no-agent --no-mcp` to skip both. Apart from help, there are no other launch options, path
-arguments or forwarded build arguments. Opt-outs take precedence over app settings. App restrictions override launch defaults,
+Use `bootui run --no-agent --no-mcp` to skip both. The command accepts no path
+arguments or forwarded build arguments. These opt-outs take precedence over app settings. App restrictions override launch defaults,
 including `bootui.agent.enabled=false` and explicit `bootui.mcp.enabled=OFF` or `AUTO`.
 [Activation and safety](setup/activation.md#one-launch-without-a-profile) still apply.
+
+**Unreleased**: unlike the latest release, `--tailscale` requests foreground [Tailscale Serve](setup/tailscale.md)
+for the **BootUI path only** on HTTPS port 8443. If the API is outside that path, the launcher refuses to
+share rather than forwarding the application root. Use [separate mounts](setup/tailscale.md#custom-paths) instead.
+Configure Tailscale access `ON`, allowed users and the exact
+MagicDNS name first. Restrict access to your own devices. The CLI requires an empty Serve configuration,
+a verified loopback HTTP listener and a compatible integration that locks access on. Use `--no-mcp`
+unless you intend to share MCP too. To stop only the route, run the printed `bootui run --off <run-id>`
+command in a second terminal on the same machine and check the original terminal for confirmation.
+The access setting stays locked for that launch. Ctrl+C stops the foreground route and the app. After an interrupted
+launch, check `tailscale serve status` before reusing the port.
+
+`--no-tailscale` keeps access off even if the app sets `ON`. It never removes routes. Without either flag,
+the CLI does not invoke Tailscale.
 
 The CLI adds only missing dependencies for this run. It reuses an installed starter or extension only if it
 supports the launch contract. Otherwise upgrade the integration or use your ordinary launch command.

@@ -160,6 +160,7 @@ public class PanelsController {
                     BootUiPanels.VULNERABILITIES,
                     BootUiPanels.ACTIVITY,
                     BootUiPanels.CLI,
+                    BootUiPanels.TAILSCALE_ACCESS,
                     BootUiPanels.JAVA_AGENT,
                     BootUiPanels.DATABASE_ADVISOR -> available();
             case BootUiPanels.RUNTIME_INSIGHTS ->

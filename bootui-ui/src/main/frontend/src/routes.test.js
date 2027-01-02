@@ -364,6 +364,7 @@ describe('routes', () => {
       'Side Effects',
       'MCP Server',
       'Command Line',
+      'Tailscale Access',
       'Maven Dashboard',
       'Spring DevTools',
       'Dev Services'
@@ -620,6 +621,7 @@ describe('routes', () => {
       groups.agent,
       groups.agent,
       groups.agent,
+      groups.developerTools,
       groups.developerTools,
       groups.developerTools,
       groups.developerTools,

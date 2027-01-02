@@ -12,6 +12,7 @@ import org.springframework.boot.SpringBootVersion;
 public final class ServletPeerAddress {
 
     public static final String ATTRIBUTE = ServletPeerAddress.class.getName() + ".peer";
+    public static final String PROXY_MARKER = ServletPeerAddress.class.getName() + ".proxied";
 
     private static final Logger LOG = LoggerFactory.getLogger(ServletPeerAddress.class);
     private final boolean nativeForwarding;

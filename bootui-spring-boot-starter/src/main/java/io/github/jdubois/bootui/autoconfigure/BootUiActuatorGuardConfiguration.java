@@ -41,6 +41,8 @@ public class BootUiActuatorGuardConfiguration {
                 Binder.get(environment).bind("bootui", BootUiProperties.class).orElseGet(BootUiProperties::new);
         // The broad console escape hatch requires API token auth, which does not protect raw Actuator URLs.
         properties.setAllowNonLocalhost(false);
+        // A console grant must never extend to raw management endpoints.
+        properties.getTailscale().setEnabled(BootUiProperties.Mode.OFF);
         return properties;
     }
 

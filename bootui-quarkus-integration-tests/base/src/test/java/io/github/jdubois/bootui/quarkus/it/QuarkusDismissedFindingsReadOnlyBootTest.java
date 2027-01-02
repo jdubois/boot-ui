@@ -32,6 +32,11 @@ class QuarkusDismissedFindingsReadOnlyBootTest {
     }
 
     @Test
+    void accessStatusRemainsReadableButNotMutable() {
+        io.github.jdubois.bootui.conformance.TailscaleAccessContract.verifyReadOnly(baseUrl.toExternalForm());
+    }
+
+    @Test
     void everySpellingOfTheWritePathIsRefusedWhileTheListStaysReadable() {
         BootUiHttpProbe probe = probe();
         Map<String, String> headers = Map.of("Content-Type", "application/json", "Origin", probe.origin());

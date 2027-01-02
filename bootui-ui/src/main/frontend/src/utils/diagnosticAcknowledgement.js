@@ -1,4 +1,5 @@
 import {ApiError, getJson, isPanelAccessError} from '../api.js'
+import {isBootUiMount} from './bootUiPath.js'
 import {formatLoadError} from './loadError.js'
 
 const UNKNOWN_OUTCOME =
@@ -92,6 +93,78 @@ export function isDatasourceSwitchAcknowledgement(value) {
     ['success', 'already-active'].includes(value.status) &&
     isNonemptyString(value.message) &&
     isNonemptyString(value.tableName)
+  )
+}
+
+export function isTailscaleCheck(value) {
+  return (
+    isRecord(value) &&
+    ['CONNECTED', 'DISCONNECTED', 'UNKNOWN'].includes(value.connection) &&
+    Number.isSafeInteger(value.checkedAt) &&
+    typeof value.temporaryHost === 'boolean' &&
+    (value.httpsPort === null ||
+      (Number.isInteger(value.httpsPort) && value.httpsPort > 0 && value.httpsPort <= 65535)) &&
+    [null, 'LocalAPI', 'CLI'].includes(value.source) &&
+    ['login', 'displayName', 'hostname', 'message', 'checkId'].every((key) => isNullableString(value[key])) &&
+    ['hostAllowed', 'magicDns', 'serve', 'funnel'].every(
+      (key) => value[key] === null || typeof value[key] === 'boolean'
+    ) &&
+    (value.checkId === null ||
+      (value.connection === 'CONNECTED' && isNonemptyString(value.login) && isNonemptyString(value.checkId)))
+  )
+}
+
+export function isTailscaleAccessStatus(value) {
+  return (
+    isRecord(value) &&
+    ['enabled', 'overridden', 'vetoed', 'locked', 'canToggle'].every((key) => typeof value[key] === 'boolean') &&
+    ['ON', 'OFF', 'AUTO'].includes(value.configuredMode) &&
+    isRecord(value.request) &&
+    ['DIRECT', 'REMOTE', 'PROXY', 'TAILSCALE_SERVE', 'TAILSCALE_FUNNEL', 'TAILSCALE_NO_IDENTITY'].includes(
+      value.request.origin
+    ) &&
+    isNullableString(value.request.login) &&
+    Number.isSafeInteger(value.allowedUserCount) &&
+    value.allowedUserCount >= 0 &&
+    typeof value.temporaryUser === 'boolean' &&
+    Array.isArray(value.allowedUsers) &&
+    value.allowedUsers.every(isNonemptyString) &&
+    Array.isArray(value.allowedUserNames) &&
+    value.allowedUserNames.every(isNonemptyString) &&
+    isNullableString(value.configuredHostname) &&
+    (value.lastCheck === null || isTailscaleCheck(value.lastCheck)) &&
+    Array.isArray(value.readiness) &&
+    value.readiness.every(
+      (check) =>
+        isRecord(check) &&
+        isNonemptyString(check.id) &&
+        isNonemptyString(check.severity) &&
+        isNonemptyString(check.message) &&
+        isNullableString(check.fix)
+    ) &&
+    isRecord(value.accessLog) &&
+    isRecord(value.accessLog.byReason) &&
+    [value.accessLog.allowed, value.accessLog.denied, ...Object.values(value.accessLog.byReason)].every(
+      (count) => Number.isSafeInteger(count) && count >= 0
+    ) &&
+    Array.isArray(value.accessLog.recent) &&
+    value.accessLog.recent.length <= 50 &&
+    value.accessLog.recent.every(
+      (event) =>
+        isRecord(event) &&
+        Number.isSafeInteger(event.time) &&
+        isNullableString(event.login) &&
+        isNullableString(event.displayName) &&
+        typeof event.allowed === 'boolean' &&
+        (event.allowed ? event.reason === null : isNonemptyString(event.reason)) &&
+        isNonemptyString(event.method) &&
+        isNonemptyString(event.path)
+    ) &&
+    Number.isInteger(value.port) &&
+    value.port > 0 &&
+    value.port <= 65535 &&
+    isBootUiMount(value.uiPath) &&
+    isBootUiMount(value.apiPath)
   )
 }
 

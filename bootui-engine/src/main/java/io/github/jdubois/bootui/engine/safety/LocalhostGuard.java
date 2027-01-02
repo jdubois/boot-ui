@@ -17,7 +17,7 @@ import java.util.Set;
  * / {@link LocalhostGuardConfig}, call {@link #decide(LocalhostGuardRequest, LocalhostGuardConfig)},
  * and render the {@link LocalhostGuardDecision}.
  *
- * <p>The guard enforces three independent defenses, evaluated in this order (the order is itself
+ * <p>The guard enforces independent defenses, evaluated in this order (the order is itself
  * behavior — it determines which 403 message a request that fails multiple checks receives), and is
  * always enforced. {@link LocalhostGuardConfig#allowNonLocalhost()} bypasses only the trusted-source
  * check; Host and cross-site-write defenses remain active:</p>
@@ -26,9 +26,12 @@ import java.util.Set;
  *       configured trusted CIDR range, or equal an auto-detected container gateway when the
  *       {@link GatewayTrust} mode permits it. The peer address is always the real socket address,
  *       never a forwarded header.</li>
+ *   <li><strong>Tailscale access</strong> — detected Serve requests require opt-in and an allowed login.
+ *       Funnel is always refused. No identity changes the trust decision for the socket peer.</li>
  *   <li><strong>Host allow-list (DNS-rebinding defense)</strong> — when a {@code Host} header is
  *       present it must parse as a well-formed {@code host[:port]} authority <em>and</em> resolve to
- *       a built-in loopback name or a configured allow-list entry. A present but malformed value (for
+ *       a built-in loopback name, a configured allow-list entry, or the locally enabled Serve route
+ *       for an allowed user on loopback. A present but malformed value (for
  *       example {@code :}, {@code [::1]junk}, or {@code http://localhost:8080}) is rejected exactly
  *       like a disallowed hostname; only a genuinely missing or blank {@code Host} header is allowed
  *       (browsers always set it).</li>
@@ -88,6 +91,14 @@ public final class LocalhostGuard {
      *     detail), or {@link Reject} with the typed reason and canonical 403 message otherwise
      */
     public LocalhostGuardDecision decide(LocalhostGuardRequest request, LocalhostGuardConfig config) {
+        return decide(request, config, null, TailnetIdentity.UNMARKED);
+    }
+
+    public LocalhostGuardDecision decide(
+            LocalhostGuardRequest request,
+            LocalhostGuardConfig config,
+            TailscaleAccessState access,
+            TailnetIdentity identity) {
         Allow sourceTrust;
         if (config.allowNonLocalhost()) {
             sourceTrust = ALLOW_BYPASS;
@@ -98,13 +109,19 @@ public final class LocalhostGuard {
             }
         }
 
+        if (access != null) {
+            Reject rejection = access.rejection(identity);
+            if (rejection != null) return rejection;
+        }
+
         // A present Host header must survive parsing *and* the allow-list: a malformed authority is
         // rejected rather than falling through to the intentional missing-Host allowance, which only
         // applies when the header is genuinely absent or blank.
         String requestHost = extractRequestHost(request.hostAuthority());
-        if (!request.rawHostAvailable()
-                || (isHostPresent(request.hostAuthority())
-                        && (requestHost == null || !isAllowedHost(requestHost, config)))) {
+        boolean allowedHost = requestHost != null
+                && (isAllowedHost(requestHost, config)
+                        || (access != null && access.allowsServeAuthority(request, identity)));
+        if (!request.rawHostAvailable() || (isHostPresent(request.hostAuthority()) && !allowedHost)) {
             return new Reject(Reason.DISALLOWED_HOST, MESSAGE_DISALLOWED_HOST);
         }
 

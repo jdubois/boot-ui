@@ -34,5 +34,6 @@ class WebFluxMcpAllowlistReadOnlyTest {
     @Test
     void preservesGlobalReadOnly(@LocalServerPort int port) {
         McpAllowlistContract.verifyReadOnly("http://localhost:" + port);
+        io.github.jdubois.bootui.conformance.TailscaleAccessContract.verifyReadOnly("http://localhost:" + port);
     }
 }

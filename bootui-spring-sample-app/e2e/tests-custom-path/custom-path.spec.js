@@ -3,6 +3,7 @@ import {expect, test} from '@playwright/test'
 import {registerAdvisorScoringTests} from '../scenarios/advisor-scoring.js'
 import {registerBuildTests} from '../scenarios/build.js'
 import {registerJvmSizingInputTests} from '../scenarios/jvm-sizing-inputs.js'
+import {registerTailscaleAccessTests} from '../scenarios/tailscale-access.js'
 
 const UI_PATH = '/host/dev-console'
 const API_PATH = '/host/internal/bootui-api'
@@ -10,6 +11,7 @@ const API_PATH = '/host/internal/bootui-api'
 registerAdvisorScoringTests(test, expect, {uiPath: UI_PATH, apiPath: API_PATH})
 registerBuildTests(test, expect, {uiPath: UI_PATH, apiPath: API_PATH})
 registerJvmSizingInputTests(test, expect, {uiPath: UI_PATH, apiPath: API_PATH})
+registerTailscaleAccessTests(test, expect, {uiPath: UI_PATH, apiPath: API_PATH})
 
 test('developer pages keep the application prefix and custom console mount', async ({page}) => {
   const response = await page.goto('/host/api/sample/boo')

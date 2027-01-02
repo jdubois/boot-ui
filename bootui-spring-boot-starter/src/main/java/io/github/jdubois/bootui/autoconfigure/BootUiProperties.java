@@ -16,6 +16,7 @@ import io.github.jdubois.bootui.engine.postgres.PostgresRowLimits;
 import io.github.jdubois.bootui.engine.resources.ResourceSettings;
 import io.github.jdubois.bootui.engine.restapi.RestApiActionVocabulary;
 import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
+import io.github.jdubois.bootui.engine.safety.TailscaleAccessState;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -43,9 +44,7 @@ public class BootUiProperties implements InitializingBean {
     @Autowired
     void applyLaunchPolicy(Environment environment) {
         launch = BootUiRun.from(environment);
-        if (launch != null) {
-            runServletPrefix = BootUiShellGuardMounts.pathPrefix(environment.getProperty("spring.mvc.servlet.path"));
-        }
+        runServletPrefix = BootUiShellGuardMounts.pathPrefix(environment.getProperty("spring.mvc.servlet.path"));
     }
 
     @Override
@@ -68,7 +67,7 @@ public class BootUiProperties implements InitializingBean {
         return launch != null && launch.mcpVetoed() && BootUiPanels.MCP_SERVER.equals(id);
     }
 
-    /** DispatcherServlet prefix for launch-time filter registrations and the shell, not part of MVC mappings. */
+    /** DispatcherServlet prefix for filter registrations and the shell, not part of MVC mappings. */
     public String runServletPrefix() {
         return runServletPrefix;
     }
@@ -98,6 +97,8 @@ public class BootUiProperties implements InitializingBean {
      * still allowing custom local hostnames.
      */
     private String[] allowedHosts = {};
+
+    private final Tailscale tailscale = new Tailscale();
     /**
      * Source IP ranges (CIDR notation, e.g. {@code 172.16.0.0/12}) that are trusted in addition to
      * loopback by the safety filter. Lets local Docker-bridge callers reach BootUI without disabling
@@ -332,6 +333,38 @@ public class BootUiProperties implements InitializingBean {
 
     public String[] getAllowedHosts() {
         return allowedHosts;
+    }
+
+    public Tailscale getTailscale() {
+        return tailscale;
+    }
+
+    public static class Tailscale {
+        /** Require an allowed identity on marked proxy requests. AUTO behaves as OFF. */
+        private Mode enabled = Mode.OFF;
+
+        /** Exact Tailscale login names. An empty list admits no proxied requests when ON. */
+        private String[] allowedUsers = {};
+
+        public Mode getEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(Mode enabled) {
+            this.enabled = java.util.Objects.requireNonNull(enabled, "bootui.tailscale.enabled");
+        }
+
+        public String[] getAllowedUsers() {
+            return allowedUsers;
+        }
+
+        public void setAllowedUsers(String[] allowedUsers) {
+            this.allowedUsers = allowedUsers;
+        }
+
+        public TailscaleAccessState createState() {
+            return new TailscaleAccessState(enabled.name(), List.of(allowedUsers));
+        }
     }
 
     public void setAllowedHosts(String[] allowedHosts) {
