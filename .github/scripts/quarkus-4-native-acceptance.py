@@ -1012,15 +1012,30 @@ def check_manifest(manifest: dict) -> dict[str, dict]:
     return panels
 
 
-def tool_payload(reply: dict) -> Any:
+def tool_payload(reply: dict, *, require_framing: bool = False) -> Any:
     require("error" not in reply, "MCP returned a protocol/tool error")
     result = reply["result"]
     require(not result.get("isError", False), "MCP returned an in-band tool failure")
-    if "structuredContent" in result:
+    if "structuredContent" in result and not require_framing:
         return result["structuredContent"]
     content = result.get("content", [])
-    require(bool(content) and content[0].get("type") == "text", "MCP omitted its DTO payload")
-    return json.loads(content[0]["text"])
+    if require_framing:
+        require(len(content) == 3, "MCP omitted runtime text framing")
+    index = 0
+    if len(content) == 3:
+        end = content[2].get("text", "")
+        match = re.fullmatch(r"BOOTUI-UNTRUSTED-DATA-END ([0-9a-f]{32})", end)
+        begin = content[0].get("text", "")
+        require(match is not None and begin.startswith(f"BOOTUI-UNTRUSTED-DATA-BEGIN {match[1]}. ")
+                and begin.endswith(end + ".")
+                and content[0].get("type") == content[2].get("type") == "text",
+                "MCP returned invalid runtime text framing")
+        index = 1
+    require(len(content) in (1, 3) and content[index].get("type") == "text", "MCP omitted its DTO payload")
+    payload = json.loads(content[index]["text"])
+    if "structuredContent" in result:
+        require(result["structuredContent"] == payload, "MCP text and structured payloads differ")
+    return payload
 
 
 def validate_shape(value: Any, fields: tuple[str, ...], label: str) -> None:
@@ -1422,7 +1437,8 @@ def positive_contract(client: Client, case: Case, assets: list[str], commands: C
             continue
         if name == "vulnerabilities_scan":
             require(osv is not None and not osv.requests, "A passive native read performed an OSV scan")
-        result = tool_payload(client.rpc(case.api, "tools/call", {"name": name, "arguments": arguments}))
+        result = tool_payload(client.rpc(case.api, "tools/call", {"name": name, "arguments": arguments}),
+                              require_framing=name == "get_log_tail")
         require(isinstance(result, (dict, list)), f"{name} did not return a structured DTO")
         if name in READ_TOOL_CONTRACTS:
             validate_shape(result, TOOL_SHAPES.get(name, PANEL_CONTRACTS[READ_TOOL_CONTRACTS[name]][1]), name)

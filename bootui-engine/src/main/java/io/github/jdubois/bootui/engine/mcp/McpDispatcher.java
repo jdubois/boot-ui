@@ -46,8 +46,8 @@ import org.slf4j.LoggerFactory;
  * <p>Each adapter keeps a thin envelope codec that parses a request node into an {@link McpRequest},
  * calls {@link #dispatch(McpRequest)}, and renders the outcome back to JSON with its own
  * {@code ObjectMapper} (Jackson 3 on Spring Boot, Jackson 2 on Quarkus). The control flow here is a
- * one-to-one translation of the original Spring {@code BootUiMcpService} so both adapters answer
- * byte-identically: a refused panel gate is an in-band {@link ToolCallError} ({@code isError:true}), as
+ * one-to-one translation of the original Spring {@code BootUiMcpService} so adapters share the same
+ * outcomes: a refused panel gate is an in-band {@link ToolCallError} ({@code isError:true}), as
  * is a client error a tool raises about the request itself (an unknown resource id, a conflicting
  * state) once the adapter has translated its framework exception into an {@link McpToolClientException};
  * malformed tool calls are JSON-RPC {@link ProtocolError}s; an unexpected failure becomes the standard,
@@ -652,7 +652,9 @@ public final class McpDispatcher {
             stop.run();
         }
         try {
-            return new ToolCallResult(invocation.get(executionTimeoutMillis, TimeUnit.MILLISECONDS));
+            return new ToolCallResult(
+                    invocation.get(executionTimeoutMillis, TimeUnit.MILLISECONDS),
+                    McpToolCatalog.carriesApplicationText(tool.name()));
         } catch (TimeoutException ex) {
             runtimeStats.recordTimeout();
             abandon(invocationState, invocation, progress, startedAt, unregister);

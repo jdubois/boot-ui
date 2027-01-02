@@ -102,13 +102,7 @@ public abstract class AbstractMcpConformanceTest {
                             .as(response.body())
                             .isFalse();
                     try {
-                        JsonNode payload = new ObjectMapper()
-                                .readTree(result.path("content")
-                                        .get(0)
-                                        .path("text")
-                                        .asText());
-                        assertThat(result.path("structuredContent")).isEqualTo(payload);
-                        return payload;
+                        return toolPayload(tool, result);
                     } catch (java.io.IOException ex) {
                         throw new AssertionError("MCP content must be JSON", ex);
                     }
@@ -1219,9 +1213,11 @@ public abstract class AbstractMcpConformanceTest {
         assertThat(response.status()).isEqualTo(200);
         JsonNode result = response.json().path("result");
         assertThat(result.path("isError").asBoolean()).as(result.toString()).isFalse();
-        return LogTailExposureContract.json(
-                        result.path("content").get(0).path("text").asText())
-                .path("entries");
+        try {
+            return McpUntrustedResultContract.payload(result, true).path("entries");
+        } catch (java.io.IOException ex) {
+            throw new AssertionError("Log tail MCP content must be JSON", ex);
+        }
     }
 
     @Test
@@ -1717,10 +1713,12 @@ public abstract class AbstractMcpConformanceTest {
     }
 
     private JsonNode callTool(String name, String arguments) throws Exception {
-        JsonNode result = callToolResult(name, arguments);
-        assertThat(result.path("isError").asBoolean()).as(name + ": " + result).isFalse();
-        return new ObjectMapper()
-                .readTree(result.path("content").get(0).path("text").asText());
+        return toolPayload(name, callToolResult(name, arguments));
+    }
+
+    private static JsonNode toolPayload(String name, JsonNode result) throws java.io.IOException {
+        return McpUntrustedResultContract.payload(
+                result, io.github.jdubois.bootui.engine.mcp.McpToolCatalog.carriesApplicationText(name));
     }
 
     /** The {@code tools/call} result envelope, a tool error included. */

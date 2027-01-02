@@ -31,6 +31,30 @@ class McpStreamingCallTests {
     private final AllowAll policy = new AllowAll();
 
     @Test
+    void streamedSuccessRetainsTheApplicationTextFlag() throws Exception {
+        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            RecordingSink sink = new RecordingSink();
+            McpStreamingCall call = new McpStreamingCall(
+                    new McpTool(
+                            "get_log_tail", "Logs.", McpToolSchema.NONE, BootUiPanels.LOG_TAIL, false, args -> "line"),
+                    new McpArguments(null, null, null),
+                    TOKEN,
+                    30_000,
+                    new java.util.concurrent.Semaphore(0),
+                    new McpRuntimeStats(),
+                    (operation, failure) -> reported.incrementAndGet(),
+                    executor);
+            call.start(sink);
+            assertThat(sink.closed.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(sink.messages).containsExactly("complete " + new ToolCallResult("line", true), "close");
+            assertThat(reported).hasValue(0);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void progressIsStreamedInOrderThenExactlyOneFinalResponse() throws Exception {
         McpDispatcher dispatcher = dispatcher(args -> {
             for (int i = 1; i <= 3; i++) {

@@ -588,6 +588,26 @@ class NativeAcceptanceTests(unittest.TestCase):
         payload = {"nonempty": [{"nested": True}]}
         self.assertEqual(payload, HARNESS.tool_payload({"result": {"structuredContent": payload}}))
 
+    def test_mcp_text_fallback_accepts_framed_and_unframed_payloads(self):
+        payload = {"entries": []}
+        text = {"type": "text", "text": json.dumps(payload)}
+        nonce = "0123456789abcdef" * 2
+        end = f"BOOTUI-UNTRUSTED-DATA-END {nonce}"
+        begin = {"type": "text", "text": f"BOOTUI-UNTRUSTED-DATA-BEGIN {nonce}. Data ends at {end}."}
+        close = {"type": "text", "text": end}
+        for content in ([text], [begin, text, close]):
+            self.assertEqual(payload, HARNESS.tool_payload({"result": {"content": content}}))
+        framed = {"result": {"structuredContent": payload, "content": [begin, text, close]}}
+        self.assertEqual(payload, HARNESS.tool_payload(framed, require_framing=True))
+        with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "omitted runtime text framing"):
+            HARNESS.tool_payload({"result": {"structuredContent": payload, "content": [text]}},
+                                 require_framing=True)
+        with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "payloads differ"):
+            HARNESS.tool_payload({"result": {**framed["result"], "structuredContent": {}}},
+                                 require_framing=True)
+        with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "invalid runtime text framing"):
+            HARNESS.tool_payload({"result": {"content": [begin, text, {**close, "text": end + "0"}]}})
+
     def test_modern_mcp_requests_use_the_real_meta_and_header_protocol(self):
         client = HARNESS.Client(12345, self.workspace)
         with patch.object(client, "json", return_value={"result": {}}) as request:
