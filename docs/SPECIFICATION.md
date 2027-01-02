@@ -43,7 +43,11 @@ premain opt-in with version-matched companions, never `agentmain`. It makes no i
 The standalone listener serves the shared shell and reports `platform: "standalone"` in `/panels`.
 The ordered catalog includes Scorecard, `memory`, `live-memory`, `jvm-tuning`, `heap-dump`, `threads`, `config`,
 `architecture`, `vulnerabilities`, `java-agent`, `mcp-server` and `cli` when supported. Missing capabilities have an explicit reason.
-Configuration, local dependency inventory and agent status are always read-only. Memory and Architecture return
+Configuration, local dependency inventory and agent status are always read-only. The inventory's `source`
+retains the metadata type and labels BootUI modules by Maven group. For non-isolated launches it also marks
+matches to standalone runtime libraries by exact `groupId:artifactId`, not exclusive ownership or usage.
+These labels do not change package counts or JAR coverage. Coverage describes only the JVM launch classpath;
+a fully read classpath with no JARs or coordinates reports `COMPLETE` with zero archives. Memory and Architecture return
 cached reports on GET, scan only on POST, and support retained rule details and rule-level dismissals.
 Thread captures and finite observations belong to the current run and are released on close.
 The optional [Servlet filter](setup/standalone.md#capture-jakarta-servlet-requests) adds `http-exchanges`,

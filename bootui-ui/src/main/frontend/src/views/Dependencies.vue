@@ -230,7 +230,7 @@ function dependencyRisk(dependency) {
 // Runtime reach (the BootUI agent's evidence of which jars' classes loaded) is a prioritization hint: it never changes
 // a severity, the score, or a count, and the column only appears when the server says rows carry it.
 const runtimeReach = computed(() => data.value?.runtimeReach ?? null)
-const reachAvailable = computed(() => runtimeReach.value?.available === true)
+const reachAvailable = computed(() => !standalone.value && runtimeReach.value?.available === true)
 
 const reachLabels = {
   NOT_LOADED: 'Not loaded yet',
@@ -392,7 +392,7 @@ const filteredDependencies = computed(() => {
     .sort(compareDependencies)
 })
 
-const tableColumns = computed(() => (reachAvailable.value ? 6 : 5))
+const tableColumns = computed(() => (standalone.value ? 3 : reachAvailable.value ? 6 : 5))
 
 const maxSeverityCount = computed(() => {
   if (!data.value?.severityCounts?.length) return 1
@@ -744,7 +744,7 @@ onMounted(loadDependencies)
       title="Dependencies"
       :subtitle="
         standalone
-          ? 'Inspect local classpath metadata.'
+          ? 'The JVM launch classpath can include packages your application did not declare.'
           : 'Review the local dependency inventory, licence evidence, and known vulnerabilities.'
       "
       :loading="loading"
@@ -846,6 +846,7 @@ onMounted(loadDependencies)
       </div>
 
       <AdvisorSummary
+        v-if="!standalone"
         :score="assessment.score"
         :score-label="assessment.label"
         :score-reason="assessment.reason"
@@ -859,11 +860,12 @@ onMounted(loadDependencies)
       <div v-if="coverageIncomplete" class="alert alert-warning" role="status">
         <div class="fw-semibold">
           <i class="bi bi-exclamation-triangle me-1"></i>
-          {{ unidentifiedArchiveCount }} of {{ coverage.archivesFound }} JARs could not be identified and were not
-          scanned
+          {{ unidentifiedArchiveCount }} of {{ coverage.archivesFound }} JARs could not be identified{{
+            standalone ? '' : ' and were not scanned'
+          }}
         </div>
         <div v-if="standalone" class="small">
-          The local inventory may be incomplete. An unidentified JAR has no usable Maven coordinates.
+          BootUI could not read Maven coordinates for these JARs. The package list may be incomplete.
         </div>
         <div v-else class="small">
           These archives carry no Maven coordinates, so {{ scannerName }} cannot be queried for them. Results below
@@ -913,7 +915,11 @@ onMounted(loadDependencies)
 
       <div v-if="coverageUnavailable" class="alert alert-warning" role="status">
         <i class="bi bi-exclamation-triangle me-1"></i>
-        BootUI could not enumerate this application's JARs, so it cannot confirm that every dependency was scanned.
+        <template v-if="standalone">BootUI could not determine how many classpath JARs the inventory covers.</template>
+        <template v-else
+          >BootUI could not enumerate this application's JARs, so it cannot confirm that every dependency was
+          scanned.</template
+        >
       </div>
 
       <div v-if="packagesSkipped > 0" class="alert alert-warning" role="status">
@@ -923,7 +929,7 @@ onMounted(loadDependencies)
         that property to scan the full inventory.
       </div>
 
-      <div class="card mb-3">
+      <div v-if="!standalone" class="card mb-3">
         <div class="card-header"><h3>Licence evidence</h3></div>
         <div class="card-body">
           <p class="small text-muted mb-2">
@@ -970,17 +976,20 @@ onMounted(loadDependencies)
         <div class="card-header">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
-              <div class="fw-semibold">Runtime JAR dependencies</div>
-              <div class="text-muted small">{{ filteredDependencies.length }} of {{ data.total }} dependencies</div>
+              <div class="fw-semibold">{{ standalone ? 'Classpath inventory' : 'Runtime JAR dependencies' }}</div>
+              <div class="text-muted small">
+                {{ filteredDependencies.length }} of {{ data.total }} {{ standalone ? 'packages' : 'dependencies' }}
+              </div>
             </div>
             <div class="d-flex flex-wrap gap-2">
               <input
                 v-model="search"
                 aria-label="Filter runtime dependencies"
                 class="form-control form-control-sm dependency-search"
-                placeholder="Search dependency or licence"
+                :placeholder="standalone ? 'Search package or version' : 'Search dependency or licence'"
               />
               <select
+                v-if="!standalone"
                 v-model="licenseFilter"
                 aria-label="Filter by licence category"
                 class="form-select form-select-sm reach-filter"
@@ -1000,7 +1009,7 @@ onMounted(loadDependencies)
                   {{ option.label }}
                 </option>
               </select>
-              <div class="form-check form-switch">
+              <div v-if="!standalone" class="form-check form-switch">
                 <input id="vulnerableOnly" v-model="vulnerableOnly" class="form-check-input" type="checkbox" />
                 <label class="form-check-label small" for="vulnerableOnly">Findings or unassessed candidates</label>
               </div>
@@ -1016,7 +1025,10 @@ onMounted(loadDependencies)
             <i class="bi bi-question-circle me-1" aria-hidden="true"></i>No dependency can be shown as not loaded yet:
             {{ runtimeReach.incompleteReason }}
           </div>
-          <div v-else-if="runtimeReach && !reachAvailable" class="small text-muted mt-2 runtime-reach-note">
+          <div
+            v-else-if="!standalone && runtimeReach && !reachAvailable"
+            class="small text-muted mt-2 runtime-reach-note"
+          >
             <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Runtime reach is not shown:
             {{ runtimeReach.unavailableReason }}
           </div>
@@ -1025,12 +1037,15 @@ onMounted(loadDependencies)
           <table class="table table-sm align-middle mb-0">
             <thead>
               <tr>
-                <th>Dependency</th>
+                <th>{{ standalone ? 'Package' : 'Dependency' }}</th>
                 <th>Version</th>
-                <th>Risk</th>
-                <th>Licence</th>
-                <th v-if="reachAvailable">Runtime reach</th>
-                <th>Advisories</th>
+                <th v-if="standalone">Source</th>
+                <template v-else>
+                  <th>Risk</th>
+                  <th>Licence</th>
+                  <th v-if="reachAvailable">Runtime reach</th>
+                  <th>Advisories</th>
+                </template>
               </tr>
             </thead>
             <tbody>
@@ -1039,12 +1054,13 @@ onMounted(loadDependencies)
                   <code>{{ dependency.packageName }}</code>
                 </td>
                 <td>{{ dependency.version }}</td>
-                <td>
+                <td v-if="standalone">{{ dependency.source }}</td>
+                <td v-else>
                   <span :class="severityClass(dependencyRisk(dependency))" class="badge">
                     {{ dependencyRisk(dependency) }}
                   </span>
                 </td>
-                <td class="license-evidence">
+                <td v-if="!standalone" class="license-evidence">
                   <span v-if="!licenseEntries(dependency).length" class="text-muted">Unknown</span>
                   <ul v-else class="list-unstyled mb-0">
                     <li
@@ -1089,7 +1105,7 @@ onMounted(loadDependencies)
                     {{ reachReason(dependency) }}
                   </div>
                 </td>
-                <td>
+                <td v-if="!standalone">
                   <span
                     v-if="dependency.vulnerabilities.length === 0 && !unassessedCount(dependency)"
                     class="text-muted"
@@ -1306,7 +1322,9 @@ onMounted(loadDependencies)
               </tr>
               <tr v-if="filteredDependencies.length === 0">
                 <td :colspan="tableColumns" class="text-muted text-center py-4">
-                  No dependencies match the current filters.
+                  <template v-if="standalone && !data.total">No Maven coordinates found on the classpath.</template>
+                  <template v-else-if="standalone">No packages match your search.</template>
+                  <template v-else>No dependencies match the current filters.</template>
                 </td>
               </tr>
             </tbody>

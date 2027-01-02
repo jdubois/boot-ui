@@ -62,6 +62,40 @@ class StandaloneDependenciesTests {
     }
 
     @Test
+    void distinguishesSharedRuntimeCoordinatesWithoutClaimingApplicationLibrariesInIsolatedLaunches()
+            throws IOException {
+        Path engine = jar(
+                "renamed.jar", Map.of(POM, "groupId=com.julien-dubois.bootui\nartifactId=bootui-engine\nversion=1"));
+        Path shared = jar("logging.jar", Map.of(POM, "groupId=org.slf4j\nartifactId=slf4j-api\nversion=2"));
+        Path app = jar("bootui-ui.jar", Map.of(POM, WIDGET.replace("widget", "slf4j-api")));
+        Path unknown = jar("micrometer-core-1.jar", Map.of("Library.class", "not bytecode"));
+
+        var report = new StandaloneDependencies(() -> path(engine, shared, app, unknown), false).report();
+        assertThat(report.dependencies())
+                .extracting(DependencyDto::packageName, DependencyDto::source)
+                .containsExactlyInAnyOrder(
+                        tuple("com.julien-dubois.bootui:bootui-engine", "BootUI module (Maven metadata)"),
+                        tuple("org.slf4j:slf4j-api", "BootUI runtime library (Maven metadata)"),
+                        tuple("org.example:slf4j-api", "Maven metadata"));
+        assertThat(report.coverage().archivesIdentified()).isEqualTo(3);
+        assertThat(report.coverage().unidentifiedArchives()).containsExactly("micrometer-core-1.jar");
+        assertThat(report.scan().message()).contains("Unidentified JARs may also belong to BootUI");
+
+        var isolated = new StandaloneDependencies(() -> path(shared, app), true).report();
+        assertThat(isolated.dependencies()).extracting(DependencyDto::source).containsOnly("Maven metadata");
+        assertThat(isolated.scan().message()).contains("BootUI runs separately");
+    }
+
+    @Test
+    void distinguishesAnEmptyLaunchClasspathDirectoryFromAnUnreadableEntry() {
+        var empty = new StandaloneDependencies(root::toString, true).report();
+        assertThat(empty.dependencies()).isEmpty();
+        assertThat(empty.coverage()).isEqualTo(DependencyCoverageDto.complete(0));
+        var missing = new StandaloneDependencies(() -> root.resolve("missing").toString(), true).report();
+        assertThat(missing.coverage()).isEqualTo(DependencyCoverageDto.unavailable());
+    }
+
+    @Test
     void doesNotGuessCoordinatesOrExposePrivatePathsAndMalformedInput() throws IOException {
         Path good = jar("good.jar", Map.of(POM, WIDGET));
         Path unknown = jar("library-1.0.jar", Map.of("Library.class", "not bytecode"));

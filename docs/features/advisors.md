@@ -799,8 +799,10 @@ plain-HTTP OIDC endpoints and current TLS-registry findings remain assessed. Qua
 ![BootUI Dependencies panel](../images/bootui-vulnerabilities.webp)
 
 **Unreleased:** the [plain Java preview](../FRAMEWORK-SUPPORT.md#plain-java-preview) is not in the latest release.
-It reads the local classpath once per console run, without vulnerability scanning or triage. Nested JARs
-and manifest class paths are not expanded. The scanning options below apply to Spring Boot and Quarkus.
+It lists packages found on the JVM classpath, not just dependencies declared by your application. When you
+embed BootUI, the Source column marks BootUI modules and runtime libraries your application may also use.
+`bootui run` and the standalone agent load BootUI separately. The inventory is read once per run and skips
+nested JARs and manifest class paths. Scanning and triage below apply only to Spring Boot and Quarkus.
 
 The Dependencies advisor (`/#/dependencies`; the former `/#/vulnerabilities` route redirects here, and its REST
 endpoint, MCP tools, and `bootui.vulnerabilities.*` settings keep their names) shows the locally discovered dependency

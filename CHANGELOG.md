@@ -11,6 +11,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Plain Java support.** Use `bootui-standalone` to inspect a local JVM without a web framework through the console,
   CLI or opt-in MCP server ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
+- **Plain Java dependencies.** Distinguish BootUI modules and shared runtime libraries in the classpath inventory
+  without implying a vulnerability scan ran ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
 - **Plain Java agent launch.** Start the console with `-javaagent` and local companion JARs without editing the
   application or enabling instrumentation ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
 - **Jakarta Servlet capture.** Register a development filter to inspect HTTP timings, status and route rankings

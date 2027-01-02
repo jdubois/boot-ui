@@ -35,7 +35,7 @@ import java.util.jar.JarFile;
 import java.util.jar.Manifest;
 import java.util.regex.Pattern;
 
-/** One lazy snapshot of the plain JVM classpath. Never consult a loader or follow manifest class paths. */
+/** One lazy snapshot of the plain JVM classpath. Never enumerate loaders or follow manifest class paths. */
 final class StandaloneDependencies {
     private static final int MAX_PATHS = 512;
     private static final int MAX_MANIFEST_BYTES = 64 * 1024;
@@ -45,8 +45,18 @@ final class StandaloneDependencies {
     private static final Pattern POM = Pattern.compile("META-INF/maven/[^/]+/[^/]+/pom\\.properties");
     private static final Pattern SEGMENT = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9._+-]{0,199}");
     private static final SecretMasker MASKER = new SecretMasker();
+    // Match the standalone runtime by Maven identity, never by archive name or inferred ownership.
+    private static final Set<String> RUNTIME_LIBRARIES = Set.of(
+            "com.tngtech.archunit:archunit",
+            "io.micrometer:micrometer-commons",
+            "io.micrometer:micrometer-core",
+            "io.micrometer:micrometer-observation",
+            "org.hdrhistogram:HdrHistogram",
+            "org.jspecify:jspecify",
+            "org.slf4j:slf4j-api");
 
     private final Supplier<String> classPath;
+    private final boolean isolated;
     private DependenciesReport snapshot;
 
     StandaloneDependencies() {
@@ -54,7 +64,12 @@ final class StandaloneDependencies {
     }
 
     StandaloneDependencies(Supplier<String> classPath) {
+        this(classPath, StandaloneSettings.isolated());
+    }
+
+    StandaloneDependencies(Supplier<String> classPath, boolean isolated) {
         this.classPath = classPath;
+        this.isolated = isolated;
     }
 
     synchronized DependenciesReport report() {
@@ -62,7 +77,7 @@ final class StandaloneDependencies {
         return snapshot;
     }
 
-    private static final class Inventory {
+    private final class Inventory {
         private final Map<String, DependencyDto> dependencies = new LinkedHashMap<>();
         private final List<String> unidentified = new ArrayList<>();
         private int archives;
@@ -100,13 +115,20 @@ final class StandaloneDependencies {
             }
 
             // SBOM rows and exploded descriptors are not proof of the identity of a particular JAR.
-            var coverage = archives == 0 || (skipped && unidentified.isEmpty())
+            var coverage = (archives == 0 && !dependencies.isEmpty()) || (skipped && unidentified.isEmpty())
                     ? DependencyCoverageDto.unavailable()
                     : DependencyCoverageDto.of(
                             archives,
                             unidentified.size(),
                             unidentified.stream().limit(200).toList());
-            String message = "Plain Java lists local dependencies only. Vulnerability scanning is unavailable.";
+            String message = isolated
+                    ? "BootUI runs separately and does not add its libraries to the application classpath."
+                    : "BootUI runtime libraries may also be used by your application. Libraries loaded outside "
+                            + "the JVM launch classpath may be missing.";
+            if (!isolated && !unidentified.isEmpty()) {
+                message += " Unidentified JARs may also belong to BootUI.";
+            }
+            message += " Vulnerability scanning is unavailable.";
             if (skipped) {
                 message += " Some classpath entries or metadata were unreadable, unrecognized or over the limit.";
             }
@@ -279,6 +301,11 @@ final class StandaloneDependencies {
                 return false;
             }
             String name = group + ":" + artifact;
+            if ("com.julien-dubois.bootui".equals(group)) {
+                source = "BootUI module (" + source + ")";
+            } else if (!isolated && RUNTIME_LIBRARIES.contains(name)) {
+                source = "BootUI runtime library (" + source + ")";
+            }
             var dependency = new DependencyDto(
                     group, artifact, version, name, source, 0, "NONE", List.of(), DependencyAssessmentDto.unknown());
             dependencies.putIfAbsent(name + ":" + version, dependency);

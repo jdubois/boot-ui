@@ -55,6 +55,14 @@ test('plain Java serves only its supported diagnostics under independent mounts'
     await expect(page.locator('main')).toContainText('Plain Java has no managed bean container.')
     await page.goto(`${url}#/http-exchanges`)
     await expect(page.locator('main')).toContainText('HTTP Exchanges requires the BootUI Jakarta Servlet filter.')
+    await page.goto(`${url}#/dependencies`)
+    await expect(page.getByRole('row').filter({hasText: 'com.julien-dubois.bootui:bootui-engine'})).toContainText(
+      'BootUI module'
+    )
+    await expect(page.getByRole('row').filter({hasText: 'org.slf4j:slf4j-api'})).toContainText('BootUI runtime library')
+    await expect(page.locator('main')).toContainText('Vulnerability scanning is unavailable.')
+    await expect(page.locator('main')).not.toContainText('Vulnerable')
+    await expect(page.getByRole('columnheader')).toHaveText(['Package', 'Version', 'Source'])
     await page.goto(`${url}#/cli`)
     await expect(page.locator('main')).toContainText(`${api}/cli`)
     await expect(page.getByText('bootui threads', {exact: true})).toBeVisible()
