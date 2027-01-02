@@ -96,12 +96,15 @@ public final class ApplicationFrames {
     }
 
     /**
-     * Whether a class is a proxy generated around application code, such as Spring's CGLIB subclasses and Quarkus's
-     * ArC subclasses and client proxies: its frame repeats the method it delegates to.
+     * Whether a class is generated around application code, such as Spring's CGLIB subclasses, Quarkus's
+     * ArC subclasses and client proxies, or Jimmer's generated repository implementations.
      */
     static boolean isGenerated(String className) {
         return className != null
-                && (className.contains("$$") || className.endsWith("_Subclass") || className.endsWith("_ClientProxy"));
+                && (className.contains("$$")
+                        || className.endsWith("_Subclass")
+                        || className.endsWith("_ClientProxy")
+                        || className.endsWith("{AsmImpl}"));
     }
 
     /** Whether the frames are formatted yet; for tests that the application thread leaves them to the dispatcher. */

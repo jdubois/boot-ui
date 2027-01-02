@@ -128,6 +128,10 @@ class StackFramePrefixesTests {
                 .isFalse();
         assertThat(StackFramePrefixes.isFrameworkClass("io.quarkus.sample.superheroes.villain.service.VillainService"))
                 .isFalse();
+        assertThat(StackFramePrefixes.isFrameworkClass("org.babyfish.jimmer.sql.example.kt.repository.BookRepository"))
+                .isFalse();
+        assertThat(StackFramePrefixes.isFrameworkClass("org.babyfish.jimmer.example.cloud.book.BookService"))
+                .isFalse();
         assertThat(StackFramePrefixes.isFrameworkClass("org.apache.jsp.WEB_002dINF.jsp.owners_jsp"))
                 .isFalse();
         assertThat(StackFramePrefixes.isFrameworkClass(

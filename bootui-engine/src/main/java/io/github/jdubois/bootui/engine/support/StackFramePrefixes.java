@@ -48,6 +48,8 @@ public final class StackFramePrefixes {
             "org.slf4j.",
             "io.micrometer.",
             "org.hibernate.",
+            "org.babyfish.jimmer.",
+            "io.quarkiverse.jimmer.",
             "com.zaxxer.",
             "org.junit.",
             "org.gradle.",
@@ -61,8 +63,12 @@ public final class StackFramePrefixes {
             "org.jboss.");
 
     /** Application code inside a framework prefix above. Package-private for tests. */
-    static final List<String> APPLICATION_PREFIXES =
-            List.of("org.springframework.samples.", "io.quarkus.sample.", "org.apache.jsp.");
+    static final List<String> APPLICATION_PREFIXES = List.of(
+            "org.springframework.samples.",
+            "io.quarkus.sample.",
+            "org.babyfish.jimmer.sql.example.",
+            "org.babyfish.jimmer.example.",
+            "org.apache.jsp.");
 
     private static final List<String> FRAMEWORK_PREFIXES = Stream.concat(
                     THIRD_PARTY_PREFIXES.stream(), BOOTUI_MODULE_PREFIXES.stream())
