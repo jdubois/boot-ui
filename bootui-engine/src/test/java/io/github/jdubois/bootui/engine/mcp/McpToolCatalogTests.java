@@ -16,6 +16,14 @@ class McpToolCatalogTests {
     private static final Set<Stack> FRAMEWORKS = Set.of(Stack.SPRING_MVC, Stack.SPRING_WEBFLUX, Stack.QUARKUS);
 
     @Test
+    void runtimeTextFlagsOnlyKnownTools() {
+        assertThat(McpToolCatalog.APPLICATION_TEXT_TOOLS)
+                .allMatch(name -> McpToolCatalog.byName(name).isPresent());
+        assertThat(McpToolCatalog.carriesApplicationText("get_log_tail")).isTrue();
+        assertThat(McpToolCatalog.carriesApplicationText("get_overview")).isFalse();
+    }
+
+    @Test
     void advertisesTheFullToolSurfacePerStack() {
         assertThat(McpToolCatalog.entries()).hasSize(141);
         assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(141);

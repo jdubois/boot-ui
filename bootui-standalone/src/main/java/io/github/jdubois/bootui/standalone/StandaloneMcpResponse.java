@@ -8,6 +8,7 @@ import io.github.jdubois.bootui.engine.mcp.McpProgressToken;
 import io.github.jdubois.bootui.engine.mcp.McpPrompt;
 import io.github.jdubois.bootui.engine.mcp.McpProtocol;
 import io.github.jdubois.bootui.engine.mcp.McpToolDescriptor;
+import io.github.jdubois.bootui.engine.mcp.McpUntrustedFraming;
 import io.github.jdubois.bootui.engine.progress.ProgressEvent;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -107,7 +108,18 @@ record StandaloneMcpResponse(JsonValue id, McpEra era) {
             result.put("description", prompt.prompt().description());
             result.put("messages", List.of(new Message("user", new Text("text", prompt.text()))));
         } else if (outcome instanceof McpDispatchOutcome.ToolCallResult call) {
-            result.put("content", List.of(new Text("text", StandaloneJson.stringify(call.payload()))));
+            var payload = new Text("text", StandaloneJson.stringify(call.payload()));
+            if (call.applicationText()) {
+                String nonce = McpUntrustedFraming.newNonce();
+                result.put(
+                        "content",
+                        List.of(
+                                new Text("text", McpUntrustedFraming.begin(nonce)),
+                                payload,
+                                new Text("text", McpUntrustedFraming.end(nonce))));
+            } else {
+                result.put("content", List.of(payload));
+            }
             result.put("structuredContent", call.payload());
             result.put("isError", false);
         } else if (outcome instanceof McpDispatchOutcome.ToolCallError failure) {

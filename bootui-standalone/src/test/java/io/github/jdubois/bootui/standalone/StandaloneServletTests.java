@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe;
+import io.github.jdubois.bootui.conformance.McpUntrustedResultContract;
 import io.github.jdubois.bootui.engine.correlation.RunIdentity;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -178,7 +179,14 @@ class StandaloneServletTests {
                     .isEqualTo(report.get("exchanges"));
             var mcp = api.request("POST", "/mcp", json, """
                     {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_http_routes"}}""");
-            assertThat(mcp.json().at("/result/structuredContent/routes")).isEqualTo(routes.get("routes"));
+            assertThat(McpUntrustedResultContract.payload(mcp.json().path("result"), false)
+                            .get("routes"))
+                    .isEqualTo(routes.get("routes"));
+            var exchanges = api.request("POST", "/mcp", json, """
+                    {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_http_exchanges"}}""");
+            assertThat(McpUntrustedResultContract.payload(exchanges.json().path("result"), true)
+                            .get("exchanges"))
+                    .isEqualTo(report.get("exchanges"));
             assertThat(app.get("/orders/error?failure=true").status()).isEqualTo(503);
             for (int i = 0; i < 3; i++) {
                 assertThat(app.get("/orders/routine").status()).isEqualTo(204);

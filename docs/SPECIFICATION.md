@@ -4200,7 +4200,7 @@ Design rules:
   legacy bytes). Ids two in-flight calls share are never cancelled, fractional ids are matched by
   their double value only when it is whole, non-zero, and below 2^53, the `reason` is only logged at debug level, and the in-flight registry holds at
   most one entry per permit in use, removed before that permit is released. A legacy request is never rejected
-  because of its token, and one without a usable token answers byte for byte as before. Everything else and every
+  because of its token, and one without a usable token does not stream. Everything else and every
   refusal is one JSON response; there is still no `GET` stream, live push, resource, or `subscriptions/listen`.
 - **Agent guidance.** Initialization instructions direct agents to establish overview/health context, prefer the smallest
   relevant read, correlate exception and trace identifiers, verify advisor findings before changing code, and account for
@@ -4211,6 +4211,7 @@ Design rules:
   envelope whose `total` counts every item before the query and filters are applied and whose `matched` counts what they
   kept, so a non-zero `total` beside `matched: 0` is an empty query result rather than absent data; tool guidance states
   that distinction where a narrow query would otherwise be read as a missing value.
+  See [untrusted runtime text](AI-AGENTS.md#untrusted-runtime-text) for MCP text-block framing.
 - **Prompt surface.** `prompts/list` advertises four argument-free workflows: `diagnose_runtime_issue` for evidence-led
   runtime diagnosis, `verify_after_change` to run the tests, compare with the previous run, and stop, `review_application` for a focused advisor review, and `assess_application` for a capability-aware
   application assessment and prioritized action plan. `prompts/get` returns the selected workflow as a user message,

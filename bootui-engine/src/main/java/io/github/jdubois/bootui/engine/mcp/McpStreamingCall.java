@@ -280,7 +280,7 @@ public final class McpStreamingCall {
                 return;
             }
             Object payload = OperationProgress.runWith(progress, () -> tool.invoke(arguments));
-            end(EndKind.COMPLETED, new ToolCallResult(payload));
+            end(EndKind.COMPLETED, new ToolCallResult(payload, McpToolCatalog.carriesApplicationText(tool.name())));
         } catch (RuntimeException | Error failure) {
             McpDispatchOutcome expected = McpDispatcher.expectedToolFailure(failure);
             if (expected instanceof McpDispatchOutcome.Cancelled) {
