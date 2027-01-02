@@ -822,9 +822,6 @@ const mcpServerTools = cliManifest.tools
   .map((tool) => mcpTool(tool.name, tool.summary, tool.panel, tool.action))
 
 const tailscaleAccess = {
-  applicationProtected: false,
-  applicationOnlyUserCount: 0,
-  applicationOnlyUserNames: [],
   enabled: true,
   configuredMode: 'OFF',
   overridden: true,
@@ -887,6 +884,7 @@ const tailscaleAccess = {
     ]
   },
   port: 8080,
+  uiPath: '/bootui',
   apiPath: '/bootui/api'
 }
 const mcpServer = {
@@ -6826,26 +6824,6 @@ const screenshots = [
     'bootui-tailscale-access.webp',
     async (page) => {
       await page.getByRole('button', {name: 'Copy URL', exact: true}).waitFor()
-    }
-  ],
-  [
-    'tailscale-access',
-    'Tailscale Access',
-    'bootui-tailscale-application.webp',
-    async (page) => {
-      await page.route(
-        '**/bootui/api/tailscale-access',
-        (route) =>
-          fulfillJson(route, {
-            ...tailscaleAccess,
-            applicationProtected: true,
-            applicationOnlyUserCount: 1,
-            applicationOnlyUserNames: ['sam']
-          }),
-        {times: 1}
-      )
-      await page.reload()
-      await page.getByRole('button', {name: 'Copy app URL'}).waitFor()
     }
   ],
   ['devtools', 'Spring DevTools', 'bootui-devtools.webp', waitForText('Development property defaults')],

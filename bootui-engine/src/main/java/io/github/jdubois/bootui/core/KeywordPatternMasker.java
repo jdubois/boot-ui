@@ -58,7 +58,7 @@ public class KeywordPatternMasker implements MaskingStrategy {
         if (name == null) return false;
         String normalized = name.toLowerCase(Locale.ROOT);
         String key = normalized.replaceAll("[^a-z0-9]", "");
-        return key.contains("bootuitailscaleallowedusers") || key.contains("bootuitailscaleapplicationonlyusers");
+        return key.contains("bootuitailscaleallowedusers");
     }
 
     @Override

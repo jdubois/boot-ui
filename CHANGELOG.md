@@ -9,15 +9,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Whole-app Tailscale protection.** Restrict access to the app and give testers access without opening BootUI
-  ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 - **Tailscale Access.** See setup warnings inline and identify users in the local log of allowed and denied requests
   ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
-- **Tailscale setup.** Turning on access checks the host and offers a copyable Serve command or matching URL
+- **Tailscale setup.** Turning on access checks the host and offers a Serve command or URL for BootUI only
   ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 - **Automatic Serve address.** Allow the detected hostname and port for listed users without editing properties or
   restarting ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
-- **Managed Tailscale launch.** `bootui run --tailscale` requests foreground Serve with access locked on
+- **Managed Tailscale launch.** `bootui run --tailscale` forwards the BootUI path without sharing the app root
   ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 - **Boxed numbers in Memory.** See when numeric wrappers and characters take up a large share of the class histogram
   ([#1971](https://github.com/jdubois/boot-ui/issues/1971)).

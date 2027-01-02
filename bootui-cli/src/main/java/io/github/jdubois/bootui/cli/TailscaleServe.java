@@ -50,14 +50,19 @@ final class TailscaleServe implements AutoCloseable {
         }
     }
 
-    synchronized String start(String base, String ui) throws IOException, InterruptedException {
+    synchronized String start(String base, String ui, String api) throws IOException, InterruptedException {
         if (closed || process != null || !base.startsWith("http://127.0.0.1:")) {
             throw new IOException(
                     "Managed Serve requires one verified IPv4 loopback HTTP application without restarts.");
         }
-        String target = "http://127.0.0.1:" + URI.create(base).getPort();
+        if (!ui.equals(BootUiInstances.validateApiPath(ui)) || !api.startsWith(ui + "/")) {
+            throw new IOException(
+                    "Managed Serve requires the API under the BootUI path. Use separate manual mounts instead.");
+        }
+        // Serve strips the mount before forwarding, so restore it in the target as well.
+        String target = "http://127.0.0.1:" + URI.create(base).getPort() + ui;
         requireEmpty();
-        process = new ProcessBuilder(executable, "serve", "--https=8443", target)
+        process = new ProcessBuilder(executable, "serve", "--https=8443", "--set-path=" + ui, target)
                 .redirectError(ProcessBuilder.Redirect.DISCARD)
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .start();
@@ -67,7 +72,7 @@ final class TailscaleServe implements AutoCloseable {
                 && System.nanoTime() - start < TimeUnit.SECONDS.toNanos(10)) {
             var config = configuration();
             if (config.isObject() && config.size() == 0) continue;
-            if (!matches(config, host, target)) {
+            if (!matches(config, host, ui, target)) {
                 throw new IOException("Unexpected Serve or Funnel configuration. Stopping this launch.");
             }
             return "https://" + host + ":8443" + ui + "/";
@@ -75,7 +80,7 @@ final class TailscaleServe implements AutoCloseable {
         throw new IOException("Could not verify foreground Serve. Check Tailscale HTTPS permissions and port 8443.");
     }
 
-    static boolean matches(JsonValue config, String host, String target) {
+    static boolean matches(JsonValue config, String host, String ui, String target) {
         var foreground = config.get("Foreground");
         if (config.size() != 1 || !foreground.isObject() || foreground.size() != 1) return false;
         var route = foreground.get(foreground.names().get(0));
@@ -84,7 +89,7 @@ final class TailscaleServe implements AutoCloseable {
         var listener = tcp.get("8443");
         var site = web.get(host + ":8443");
         var handlers = site.get("Handlers");
-        var root = handlers.get("/");
+        var mount = handlers.get(ui);
         return route.size() == 2
                 && tcp.size() == 1
                 && listener.size() == 1
@@ -92,8 +97,8 @@ final class TailscaleServe implements AutoCloseable {
                 && web.size() == 1
                 && site.size() == 1
                 && handlers.size() == 1
-                && root.size() == 1
-                && target.equals(root.get("Proxy").asString(null));
+                && mount.size() == 1
+                && target.equals(mount.get("Proxy").asString(null));
     }
 
     synchronized void checkRunning() throws IOException {

@@ -44,7 +44,7 @@ public final class ActuatorSecurityContract {
         }
         String guardedPath = basePath + "/" + (ownsExposure ? envPath : "health");
         if (ownsExposure || ownsDetails) {
-            verifyLiveRestriction(applicationUrl, managementUrl, guardedPath);
+            verifyConsoleSwitchIsolation(applicationUrl, managementUrl, guardedPath);
             var local = management.request("GET", guardedPath, Map.of("Host", "localhost"), null, null);
             assertThat(local.status())
                     .as("loopback native management access remains usable")
@@ -87,7 +87,7 @@ public final class ActuatorSecurityContract {
                 .isEqualTo(401);
     }
 
-    private static void verifyLiveRestriction(String applicationUrl, String managementUrl, String guardedPath) {
+    private static void verifyConsoleSwitchIsolation(String applicationUrl, String managementUrl, String guardedPath) {
         var app = new BootUiHttpProbe(applicationUrl);
         var management = new BootUiHttpProbe(managementUrl);
         var marker = Map.of("X-Forwarded-For", "192.0.2.1");
@@ -98,7 +98,13 @@ public final class ActuatorSecurityContract {
             assertThat(app.request("POST", root + "/toggle", headers, "{\"enabled\":true}")
                             .status())
                     .isEqualTo(200);
-            assertThat(management.get(guardedPath, marker).status()).isEqualTo(403);
+            var log = app.get(root).json().path("accessLog");
+            assertThat(management.get(guardedPath, marker).status()).isEqualTo(200);
+            assertThat(management
+                            .get(guardedPath, Map.of("Tailscale-User-Login", "developer@example.org"))
+                            .status())
+                    .isEqualTo(403);
+            assertThat(app.get(root).json().path("accessLog")).isEqualTo(log);
         } finally {
             assertThat(app.request("POST", root + "/toggle", headers, "{\"enabled\":false}")
                             .status())

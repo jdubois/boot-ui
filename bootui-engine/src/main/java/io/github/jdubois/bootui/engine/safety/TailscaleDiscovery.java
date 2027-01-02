@@ -39,19 +39,19 @@ public final class TailscaleDiscovery {
         }
     }
 
-    static Observation discover(Decoder decoder, int port) {
-        return discover(TailscaleTransport.sources(decoder), port);
+    static Observation discover(Decoder decoder, TailscaleAccessState.Settings settings) {
+        return discover(TailscaleTransport.sources(decoder), settings.port(), settings.uiPath(), settings.apiPath());
     }
 
     static String currentLogin(Decoder decoder) {
-        return discover(TailscaleTransport.sources(decoder), -1).login();
+        return discover(TailscaleTransport.sources(decoder), -1, null, null).login();
     }
 
     static Observation discover(List<Source> sources) {
-        return discover(sources, 0);
+        return discover(sources, 0, null, null);
     }
 
-    static Observation discover(List<Source> sources, int port) {
+    static Observation discover(List<Source> sources, int port, String uiPath, String apiPath) {
         for (Source source : sources) {
             try {
                 var status = source.read(false);
@@ -80,7 +80,7 @@ public final class TailscaleDiscovery {
                     var config = source.read(true);
                     sharing = sharing(config, 0);
                     if (hostname != null && port > 0 && Boolean.FALSE.equals(sharing.funnel())) {
-                        httpsPort = matchingPort(config, hostname, port);
+                        httpsPort = matchingPort(config, hostname, port, uiPath, apiPath);
                     }
                 } catch (IOException unavailable) {
                     sharing = Sharing.UNKNOWN;
@@ -148,8 +148,9 @@ public final class TailscaleDiscovery {
         return name.endsWith(".") ? name.substring(0, name.length() - 1) : name;
     }
 
-    // A listener for a different application on this node is not a BootUI endpoint.
-    private static Integer matchingPort(Map<?, ?> config, String host, int appPort) {
+    private static Integer matchingPort(Map<?, ?> config, String host, int appPort, String uiPath, String apiPath) {
+        if (uiPath.equals("/") || apiPath.equals("/")) return null;
+        boolean nestedApi = apiPath.startsWith(uiPath + "/");
         if (config.get("Web") instanceof Map<?, ?> web && config.get("TCP") instanceof Map<?, ?> tcp) {
             for (var listener : tcp.entrySet()) {
                 String key = listener.getKey().toString();
@@ -159,23 +160,29 @@ public final class TailscaleDiscovery {
                         || !Boolean.TRUE.equals(options.get("HTTPS"))
                         || !(web.get(host + ":" + key) instanceof Map<?, ?> site)
                         || !(site.get("Handlers") instanceof Map<?, ?> handlers)
-                        || handlers.size() != 1
-                        || !(handlers.get("/") instanceof Map<?, ?> root)) continue;
-                Object proxy = root.get("Proxy");
-                if (("http://127.0.0.1:" + appPort).equals(proxy)
-                        || ("http://localhost:" + appPort).equals(proxy)
-                        || ("http://[::1]:" + appPort).equals(proxy)) return Integer.valueOf(key);
+                        || handlers.size() != (nestedApi ? 1 : 2)
+                        || !forwardsPath(handlers, uiPath, appPort)) continue;
+                if (nestedApi || forwardsPath(handlers, apiPath, appPort)) return Integer.valueOf(key);
             }
         }
         if (config.get("Foreground") instanceof Map<?, ?> sessions) {
             for (Object session : sessions.values()) {
                 if (session instanceof Map<?, ?> nested) {
-                    Integer port = matchingPort(nested, host, appPort);
+                    Integer port = matchingPort(nested, host, appPort, uiPath, apiPath);
                     if (port != null) return port;
                 }
             }
         }
         return null;
+    }
+
+    // Serve strips the mount. The backend URL must restore it, not forward to the application root.
+    private static boolean forwardsPath(Map<?, ?> handlers, String path, int port) {
+        if (!(handlers.get(path) instanceof Map<?, ?> handler)) return false;
+        Object proxy = handler.get("Proxy");
+        return ("http://127.0.0.1:" + port + path).equals(proxy)
+                || ("http://localhost:" + port + path).equals(proxy)
+                || ("http://[::1]:" + port + path).equals(proxy);
     }
 
     private record Sharing(Boolean serve, Boolean funnel) {

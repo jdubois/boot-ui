@@ -14,8 +14,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
             "server.address=127.0.0.1",
             "server.forward-headers-strategy=FRAMEWORK",
             "bootui.tailscale.enabled=ON",
-            "bootui.tailscale.protect-application=true",
-            "bootui.tailscale.application-only-users=guest@example.org",
             "bootui.tailscale.allowed-users=developer@example.org",
             "bootui.overrides-file=target/tailscale/application-bootui.properties"
         })
@@ -26,7 +24,7 @@ class ReactiveTailscaleIntegrationTests {
     @Test
     void enforcesProxyIdentity() {
         TailscaleIdentityContract.verify("http://127.0.0.1:" + port);
-        TailscaleAccessContract.verifyApplication("http://127.0.0.1:" + port, "/api/greetings/world");
+        TailscaleAccessContract.verifySwitchOnlyAffectsConsole("http://127.0.0.1:" + port, "/api/greetings/world");
     }
 }
 

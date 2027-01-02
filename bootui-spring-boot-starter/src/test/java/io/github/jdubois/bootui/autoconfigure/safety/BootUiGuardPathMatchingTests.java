@@ -41,19 +41,6 @@ class BootUiGuardPathMatchingTests {
         assertThat(response.getStatus()).isEqualTo(403);
     }
 
-    @Test
-    void applicationFilterRequiresExplicitPriorConsoleAdmissionToSkipItsOwnCheck() throws Exception {
-        var properties = new BootUiProperties();
-        properties.getTailscale().setProtectApplication(true);
-        var request = new MockHttpServletRequest("GET", "/bootui/example");
-        request.setServletPath("/example");
-        request.setRemoteAddr("127.0.0.1");
-        request.addHeader("Tailscale-Funnel-Request", "?1");
-        var response = new MockHttpServletResponse();
-        new LocalhostOnlyFilter(properties).filterApplication(request, response, new MockFilterChain());
-        assertThat(response.getStatus()).isEqualTo(403);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"/%62ootui/api/config", "/bootui;x=1/api/config"})
     void localhostGuardStillRejectsNonLoopbackSources(String uri) throws Exception {

@@ -4,43 +4,13 @@
 Live verification is [incomplete](https://github.com/jdubois/boot-ui/issues/1969). For an alternative, see
 [direct binding](environments.md#direct-access-over-a-tailnet).
 
-Tailscale Serve gives devices on your tailnet a private HTTPS address and forwards requests to your local app.
+**Tailscale Access controls BootUI only.** The switch and allowed users apply to the console and its API.
+They never change who can use your application. Its own security rules still apply.
+
+Tailscale Serve gives devices on your tailnet a private HTTPS address for the BootUI path.
 BootUI checks the Tailscale login supplied by Serve. You do not need a BootUI token for this connection.
 [Direct remote access](../PROPERTIES.md#remote-api-authentication) uses a token instead.
-Restrict the HTTPS port to your own devices with tailnet grants or ACLs. Serve shares the whole app, not just BootUI.
-
-## Protect the application
-
-By default, **Console only** means BootUI does not restrict your other routes. Turning access off does not
-stop Serve or prevent someone from reaching the app. To protect the application too, add these settings to
-your development profile and restart **before** starting Serve:
-
-```properties
-bootui.tailscale.protect-application=true
-# Optional: replace with your testers' exact Tailscale logins
-# bootui.tailscale.application-only-users=teammate@example.org
-```
-
-Check that the panel says **App and console**. Leave the switch off until you are ready to share.
-
-| Connection | Access OFF | Access ON |
-| --- | --- | --- |
-| Direct localhost, no proxy | Unchanged | Unchanged |
-| Serve, console user | Blocked | App and BootUI |
-| Serve, app-only user | Blocked | App only |
-| Other or missing identity, detected Funnel | Blocked | Blocked |
-
-Give testers the **App URL**, not the BootUI URL. The app's own login and permissions still apply.
-Keep the two user lists separate. BootUI does not sign testers in or grant application roles.
-
-On Quarkus, keep non-application endpoints under the HTTP root (the default relative `q` works).
-BootUI refuses the opt-in if those endpoints use an absolute path outside the application router.
-
-Use this only with a dedicated loopback listener and Tailscale Serve as the sole proxy. Protection
-rejects direct non-loopback app requests and other forwarded traffic without an allowed identity.
-It covers HTTP requests on the active development application's listener, not separate ports, existing
-streams or headerless forwarding. It is not a production access control. Stop Serve before disabling
-BootUI, restarting the app or reusing the port.
+Restrict the HTTPS port to your own devices with tailnet grants or ACLs.
 
 ## Prepare a development instance
 
@@ -49,7 +19,7 @@ Keep `bootui.allow-non-localhost` off. Check the [proxy rules](../PROPERTIES.md#
 if you use other development proxies.
 
 1. Open **Tailscale Access** on the application host and turn access on. BootUI checks the local Tailscale
-   configuration. If Serve already forwards to this app, BootUI allows that exact hostname and HTTPS port
+   configuration. If Serve already forwards the BootUI paths, BootUI allows that exact hostname and HTTPS port
    for listed users until you switch access off or restart. No property change is needed.
 2. If the user list is empty, confirm the local account in Tailscale and select **Allow this user until restart**.
    This permits the account, not just the current device. Tagged nodes have no personal login.
@@ -73,22 +43,35 @@ bootui.allowed-hosts=<node>.<tailnet>.ts.net
 
 ## Connect and disconnect
 
-After verifying the proxy and access rules with a disposable backend, check that the port is free.
+After verifying the proxy and access rules with a disposable backend, check `tailscale serve status`.
+If you previously forwarded `/`, stop that route first: it can expose the entire app even with the
+BootUI switch off. Press Ctrl+C in its terminal or remove only the background route you own.
 If both Serve and Funnel are off, select **Copy command** and run it in a second
 terminal. The command uses your app's HTTP port (`8080` in this example):
 
 ```bash
-tailscale serve --https=8443 http://127.0.0.1:8080
+tailscale serve --https=8443 --set-path=/bootui http://127.0.0.1:8080/bootui
 ```
 
-Here, `8080` is the application's HTTP port and `8443` is Serve's HTTPS port. The BootUI switch
-does not start Serve. Select **Check Tailscale configuration** to allow the new route, then **Copy URL** to open BootUI on another
-device. If BootUI cannot identify an HTTPS route forwarding `/` to this application's loopback port,
-it shows a tip instead of guessing the URL. Refresh the
-[access log](../features/developer-tools.md#tailscale-access) locally to see the results. Switching access
-off blocks new detected console requests and, if opted in, new Serve requests to the app. Stop Serve separately
-and check `tailscale serve status` before restarting or reusing the port. For a background route you own, use
-`tailscale serve --https=8443 http://127.0.0.1:8080 off` rather than resetting all routes.
+Serve listens on HTTPS port `8443`. It strips the [public mount](https://tailscale.com/docs/reference/tailscale-cli/serve),
+so the target must include `/bootui` too. This keeps `/bootui/api` under the console without forwarding `/`.
+Reserve the entire console path for BootUI. A path mount is not a substitute for application security.
+
+Select **Check Tailscale configuration**, then **Copy URL**. From your other device, confirm the console
+loads and that the same HTTPS address with `/` does not open the application. Check the
+[access log](../features/developer-tools.md#tailscale-access) locally.
+
+To disconnect, press Ctrl+C in the Serve terminal. Switching BootUI access off blocks new detected
+console requests, not existing streams or other routes. Check `tailscale serve status` before restarting
+or reusing the port. For a background route you own, repeat its command with `off` instead of resetting all routes.
+
+### Custom paths
+
+Use the full console path, including any application prefix, on both sides of the command. If the API
+is outside that path, the panel and CLI won't suggest a broader route. Configure two separate mounts
+manually on the same private HTTPS listener, each targeting its identical loopback path. For example,
+map `/host/dev-console` to `http://127.0.0.1:8080/host/dev-console` and `/host/internal/bootui-api`
+to `http://127.0.0.1:8080/host/internal/bootui-api`. Recheck to verify both before copying the URL.
 
 ## Limits
 

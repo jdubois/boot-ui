@@ -4,7 +4,6 @@ import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveLocalhostOnlyFilt
 import io.github.jdubois.bootui.autoconfigure.safety.ActuatorGuardScope;
 import io.github.jdubois.bootui.autoconfigure.safety.LocalhostOnlyFilter;
 import io.github.jdubois.bootui.autoconfigure.safety.NativeForwarding;
-import io.github.jdubois.bootui.engine.safety.TailscaleAccessState;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.autoconfigure.web.ManagementContextConfiguration;
@@ -42,6 +41,8 @@ public class BootUiActuatorGuardConfiguration {
                 Binder.get(environment).bind("bootui", BootUiProperties.class).orElseGet(BootUiProperties::new);
         // The broad console escape hatch requires API token auth, which does not protect raw Actuator URLs.
         properties.setAllowNonLocalhost(false);
+        // A console grant must never extend to raw management endpoints.
+        properties.getTailscale().setEnabled(BootUiProperties.Mode.OFF);
         return properties;
     }
 
@@ -52,16 +53,11 @@ public class BootUiActuatorGuardConfiguration {
         @Bean
         FilterRegistrationBean<LocalhostOnlyFilter> bootUiActuatorGuardRegistration(
                 Environment environment,
-                ObjectProvider<TailscaleAccessState> tailscale,
                 ObjectProvider<PathMappedEndpoints> endpoints,
                 org.springframework.context.ApplicationContext context) {
             ActuatorGuardScope scope = scope(environment, endpoints, context);
-            var properties = rawActuatorProperties(environment);
             LocalhostOnlyFilter filter =
-                    new LocalhostOnlyFilter(
-                            properties,
-                            NativeForwarding.enabled(environment),
-                            tailscale.getIfAvailable(properties.getTailscale()::createState)) {
+                    new LocalhostOnlyFilter(rawActuatorProperties(environment), NativeForwarding.enabled(environment)) {
                         @Override
                         protected boolean shouldNotFilter(HttpServletRequest request) {
                             return !scope.guards(pathWithinApplication(request));
@@ -83,16 +79,12 @@ public class BootUiActuatorGuardConfiguration {
         @org.springframework.core.annotation.Order(Integer.MIN_VALUE + 1)
         org.springframework.web.server.WebFilter bootUiReactiveActuatorGuard(
                 Environment environment,
-                ObjectProvider<TailscaleAccessState> tailscale,
                 ObjectProvider<PathMappedEndpoints> endpoints,
                 org.springframework.context.ApplicationContext context) {
             ActuatorGuardScope scope = scope(environment, endpoints, context);
-            var properties = rawActuatorProperties(environment);
             ReactiveLocalhostOnlyFilter delegate =
                     new ReactiveLocalhostOnlyFilter(
-                            properties,
-                            NativeForwarding.enabled(environment),
-                            tailscale.getIfAvailable(properties.getTailscale()::createState)) {
+                            rawActuatorProperties(environment), NativeForwarding.enabled(environment)) {
                         @Override
                         protected boolean shouldNotFilter(ServerWebExchange exchange) {
                             return !scope.guards(pathWithinApplication(exchange.getRequest()));

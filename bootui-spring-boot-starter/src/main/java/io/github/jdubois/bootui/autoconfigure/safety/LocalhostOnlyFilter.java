@@ -108,20 +108,7 @@ public class LocalhostOnlyFilter extends AbstractBootUiFilter {
     }
 
     public boolean permitsDeveloperPage(HttpServletRequest request) {
-        return tailscale.rejection(identity(request)) == null;
-    }
-
-    public void filterApplication(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
-            throws ServletException, IOException {
-        // Skip only a dispatch the earlier console guard actually admitted, not a second path guess.
-        if (!(request.getAttribute(TailscaleAccessState.REQUEST) instanceof TailscaleAccessState.Request)) {
-            Reject denied = tailscale.applicationRejection(identity(request), remoteAddress(request));
-            if (denied != null) {
-                reject(response, denied.message());
-                return;
-            }
-        }
-        chain.doFilter(request, response);
+        return !identity(request).possibleServe();
     }
 
     /**

@@ -51,7 +51,7 @@ final class RunCommand {
                         CliEngine.Option.flag("--no-mcp", "Keep the local MCP server off.", value -> run.noMcp = value))
                 .addOption(CliEngine.Option.flag(
                         "--tailscale",
-                        "Share the entire dev app via foreground Tailscale Serve on HTTPS 8443. Requires configured access and allowed users.",
+                        "Share the BootUI path via foreground Tailscale Serve on HTTPS 8443. Requires configured access and allowed users.",
                         value -> run.tailscale = value))
                 .addOption(CliEngine.Option.flag(
                         "--no-tailscale",
@@ -103,7 +103,7 @@ final class RunCommand {
         try (Launch launch = new Launch(project, tool, noAgent, noMcp, out)) {
             if (tailscale) {
                 out.println(
-                        "Tailscale Serve will share the entire application, not only BootUI. Restrict port 8443 to your own devices.");
+                        "Tailscale Serve will forward the BootUI path only. Restrict port 8443 to your own devices.");
                 launch.serve = new TailscaleServe("tailscale");
             }
             launch.vetoTailscale = noTailscale;
@@ -436,7 +436,7 @@ final class RunCommand {
                                 .findFirst()
                                 .orElseThrow(
                                         () -> new IOException("The verified application exited before Serve started."));
-                        out.println("Tailscale: " + serve.start(base, ui));
+                        out.println("Tailscale: " + serve.start(base, ui, api));
                         out.println("Stop sharing: bootui run --off " + serve.enableStop(work));
                     }
                 }

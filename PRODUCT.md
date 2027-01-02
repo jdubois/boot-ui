@@ -33,6 +33,10 @@ BootUI is an embedded, **local-only** developer console for **Spring Boot** (ser
 It is a framework-neutral visualization and explanation layer over each runtime's diagnostics and live application
 context — not an APM, not production monitoring, not a hosted dashboard.
 
+BootUI controls access to its own console and API, never to the host application. Enabling or disabling
+Tailscale access must leave application routes, authentication and authorization unchanged. Setup commands
+must forward only BootUI paths, never the application root.
+
 Secondary goals: cut time spent debugging auto-configuration and configuration; help developers onboard onto
 unfamiliar services; give an IDE-agnostic surface for runtime insight; make runtime diagnostics readable and
 actionable; and act as an extensible platform where framework integrations and BootUI's own advisors add panels.

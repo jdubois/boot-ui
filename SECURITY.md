@@ -91,18 +91,15 @@ controlled local/development networks.
 DNS rebinding and cross-site requests, not client impersonation. When a reverse proxy connects over loopback, BootUI trusts
 the proxy's clients without checking the API token. Enforce access at the proxy or network boundary.
 
-**Unreleased**: unlike the latest release, BootUI refuses detected Tailscale requests by default.
+**Unreleased**: unlike the latest release, BootUI refuses detected Tailscale requests to its UI and API by default.
+BootUI never authorizes or blocks access to other application routes. Keep those routes out of Serve:
+forward the BootUI path to the same backend path, not to `/`. Restrict the listener with tailnet grants.
 `ON` requires a listed identity. Detected Funnel traffic is always refused. An allowed login never substitutes
 for socket trust, authentication, Host or write checks. Serve must be the only proxy and replace client input.
 When switched on locally, BootUI can accept the exact MagicDNS hostname and port from a local check of
-the application's HTTPS Serve route, only for allowed identities over loopback. This does not change the
+the console's HTTPS Serve route, only for allowed identities over loopback. This does not change the
 configured Host list. A recheck replaces the temporary address; switching off or restarting clears it.
 Forwarding without headers can look local. The switch does not control an independently bound listener.
-By default the gate covers BootUI, not the application. The optional
-[application gate](docs/setup/tailscale.md#protect-the-application) restricts the active development
-listener to loopback and applies the switch and identity checks to marked application traffic.
-It never authenticates a user to the host framework. A separate management server, an inactive BootUI
-installation, and a different process reusing the port are not protected by that gate.
 See [detection rules](docs/PROPERTIES.md#tailscale-identity),
 [Tailscale Serve](docs/setup/tailscale.md) and [direct tailnet access](docs/setup/environments.md#direct-access-over-a-tailnet).
 

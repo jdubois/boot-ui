@@ -1,7 +1,6 @@
 package io.github.jdubois.bootui.quarkus;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
@@ -39,25 +38,6 @@ import org.mockito.ArgumentCaptor;
  * only assert the binding feeds the guard correctly and renders the decision as the canonical JSON 403.
  */
 class BootUiQuarkusSafetyFilterTest {
-
-    @Test
-    void applicationProtectionRequiresOneRouterAndIsJvmOnly() {
-        var outside = configOf(Map.of(
-                "bootui.tailscale.protect-application",
-                "true",
-                "quarkus.http.root-path",
-                "/app",
-                "quarkus.http.non-application-root-path",
-                "/q"));
-        assertThatThrownBy(() -> QuarkusTailscale.state(outside, true))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("non-application-root-path");
-        assertThat(QuarkusTailscale.state(outside, false).protectsApplication()).isFalse();
-        assertThat(newFilter(Map.of("bootui.tailscale.protect-application", "true", "quarkus.http.root-path", "/app"))
-                        .tailscale()
-                        .protectsApplication())
-                .isTrue();
-    }
 
     private static final String CROSS_SITE_MESSAGE =
             "BootUI rejected a cross-site request to a state-changing endpoint.";

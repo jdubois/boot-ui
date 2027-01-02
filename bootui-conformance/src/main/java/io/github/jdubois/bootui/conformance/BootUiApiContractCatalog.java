@@ -328,9 +328,6 @@ public final class BootUiApiContractCatalog {
                             "vetoed", JsonType.BOOLEAN,
                             "locked", JsonType.BOOLEAN,
                             "request", JsonType.OBJECT,
-                            "applicationProtected", JsonType.BOOLEAN,
-                            "applicationOnlyUserCount", JsonType.INTEGER,
-                            "applicationOnlyUserNames", JsonType.ARRAY,
                             "allowedUserCount", JsonType.INTEGER,
                             "allowedUsers", JsonType.ARRAY,
                             "allowedUserNames", JsonType.ARRAY,
@@ -338,6 +335,7 @@ public final class BootUiApiContractCatalog {
                             "readiness", JsonType.ARRAY,
                             "accessLog", JsonType.OBJECT,
                             "port", JsonType.INTEGER,
+                            "uiPath", JsonType.STRING,
                             "apiPath", JsonType.STRING)),
             read(
                     "cli",

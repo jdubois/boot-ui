@@ -82,7 +82,7 @@ or together. Keep the terminal attached, verify only this instance with read-onl
 console URL, agent and MCP states and where to press Ctrl+C. Do not infer success from requested defaults.
 
 **Unreleased**: the latest release lacks Tailscale Access. Never add `--tailscale` to a local launch:
-it shares the entire application and requires explicit approval. Do not change Tailscale access from an agent.
+it shares the BootUI path with the tailnet and requires explicit approval. Do not change Tailscale access from an agent.
 
 ## Install BootUI
 

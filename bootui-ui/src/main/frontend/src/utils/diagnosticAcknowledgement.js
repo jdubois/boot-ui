@@ -1,4 +1,5 @@
 import {ApiError, getJson, isPanelAccessError} from '../api.js'
+import {isBootUiMount} from './bootUiPath.js'
 import {formatLoadError} from './loadError.js'
 
 const UNKNOWN_OUTCOME =
@@ -123,11 +124,6 @@ export function isTailscaleAccessStatus(value) {
       value.request.origin
     ) &&
     isNullableString(value.request.login) &&
-    typeof value.applicationProtected === 'boolean' &&
-    Number.isSafeInteger(value.applicationOnlyUserCount) &&
-    value.applicationOnlyUserCount >= 0 &&
-    Array.isArray(value.applicationOnlyUserNames) &&
-    value.applicationOnlyUserNames.every(isNonemptyString) &&
     Number.isSafeInteger(value.allowedUserCount) &&
     value.allowedUserCount >= 0 &&
     typeof value.temporaryUser === 'boolean' &&
@@ -167,7 +163,8 @@ export function isTailscaleAccessStatus(value) {
     Number.isInteger(value.port) &&
     value.port > 0 &&
     value.port <= 65535 &&
-    isNonemptyString(value.apiPath)
+    isBootUiMount(value.uiPath) &&
+    isBootUiMount(value.apiPath)
   )
 }
 

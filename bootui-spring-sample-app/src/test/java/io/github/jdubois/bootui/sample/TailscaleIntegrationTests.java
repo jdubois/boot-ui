@@ -19,8 +19,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
             "server.address=127.0.0.1",
             "server.forward-headers-strategy=FRAMEWORK",
             "bootui.tailscale.enabled=ON",
-            "bootui.tailscale.protect-application=true",
-            "bootui.tailscale.application-only-users=guest@example.org",
             "bootui.tailscale.allowed-users=developer@example.org",
             "bootui.overrides-file=target/tailscale/application-bootui.properties"
         })
@@ -31,14 +29,14 @@ class TailscaleIntegrationTests {
     @Test
     void enforcesProxyIdentity() {
         TailscaleIdentityContract.verify("http://127.0.0.1:" + port);
-        TailscaleAccessContract.verifyApplication("http://127.0.0.1:" + port, "/api/hello");
+        TailscaleAccessContract.verifySwitchOnlyAffectsConsole("http://127.0.0.1:" + port, "/api/hello");
         var probe = new BootUiHttpProbe("http://127.0.0.1:" + port);
-        assertThat(probe.get("/api/secure", Map.of("Tailscale-User-Login", "guest@example.org"))
+        assertThat(probe.get("/api/secure", Map.of("Tailscale-User-Login", "developer@example.org"))
                         .status())
                 .isEqualTo(401);
         assertThat(probe.get("/api/secure", Map.of("Tailscale-User-Login", "other@example.org"))
                         .status())
-                .isEqualTo(403);
+                .isEqualTo(401);
     }
 }
 
@@ -69,15 +67,19 @@ class TailscaleDisabledPanelTests {
             "server.address=127.0.0.1",
             "spring.mvc.servlet.path=/mvc",
             "bootui.tailscale.enabled=ON",
-            "bootui.tailscale.protect-application=true",
-            "bootui.tailscale.application-only-users=guest@example.org"
+            "bootui.tailscale.allowed-users=developer@example.org"
         })
 class TailscaleServletMountTests {
     @Test
-    void appOnlyUsersStayOutsideThePrefixedConsole(@LocalServerPort int port) {
+    void onlyThePrefixedConsoleChecksIdentity(@LocalServerPort int port) {
         var probe = new BootUiHttpProbe("http://127.0.0.1:" + port);
         var guest = Map.of("Tailscale-User-Login", "guest@example.org");
         assertThat(probe.get("/mvc/api/hello", guest).status()).isEqualTo(200);
+        assertThat(probe.get("/mvc/bootui/api/tailscale-access")
+                        .json()
+                        .path("uiPath")
+                        .asText())
+                .isEqualTo("/mvc/bootui");
         assertThat(probe.get("/mvc/bootui/api/panels").status()).isEqualTo(200);
         assertThat(probe.get("/mvc/bootui/api/panels", guest).status()).isEqualTo(403);
         assertThat(probe.get("/mvc/bootui/", guest).status()).isEqualTo(403);

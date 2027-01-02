@@ -246,25 +246,22 @@ no response-limit counter, because the command-line facade applies no response b
 
 ![Tailscale Access showing the host check, allowed users and BootUI URL together](../images/bootui-tailscale-access.webp)
 
-Access is off by default. Open BootUI on loopback to allow listed users through [Tailscale Serve](../setup/tailscale.md).
-**Console only** means the switch protects BootUI, not your other routes. Serve shares the entire application.
-
-With [whole-app protection](../setup/tailscale.md#protect-the-application) enabled, the switch covers both.
-Give testers the **App URL** and add them as app-only users. They cannot open the console. Application
-authentication still applies. Turning access off blocks new Serve requests but does not stop Tailscale.
-
-![App and console protection with separate console and app-only users and URLs](../images/bootui-tailscale-application.webp)
+The switch controls the BootUI console and API only. Your application's routes and permissions stay unchanged.
+Access is off by default. Open BootUI directly on loopback to enable [Serve](../setup/tailscale.md)
+access until restart. Only [listed users](../PROPERTIES.md#tailscale-identity) can connect. BootUI
+always refuses detected Funnel traffic. The switch never starts or stops Tailscale.
 
 The access controls show setup warnings and the last local Tailscale check with its timestamp.
 Turning access on checks Tailscale and automatically allows the matching Serve address for listed users
 until you turn access off or restart. If you start Serve later, select **Check Tailscale configuration**.
-If Serve is not configured, **Copy command** copies the [setup command](../setup/tailscale.md#connect-and-disconnect) without running it.
+**Copy command** copies the [path-specific setup command](../setup/tailscale.md#connect-and-disconnect) without running it.
+If the API lives outside the console path, [configure both paths](../setup/tailscale.md#custom-paths) instead.
 If **Allowed users** is empty, confirm the account in Tailscale and select **Allow this user until restart**.
 You can remove it here without restarting. Neither action changes the access switch.
 
 Select **Refresh log** to see allowed and denied requests. **Allowed** means access was granted, even if
 the operation failed. Expand **Denials by reason since startup** for totals across the current run.
-BootUI keeps the latest 50 console decisions in memory, not application traffic. The local log shows the display name or username
+BootUI keeps the latest 50 decisions in memory. The local log shows the display name or username
 when available. Remote views hide names. Direct local browsing does not fill the log.
 Expand **Setup and cleanup** for commands and token guidance. Hiding the panel does not change access.
 

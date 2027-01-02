@@ -1,5 +1,4 @@
 import {flushPromises, mount} from '@vue/test-utils'
-import {ref} from 'vue'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import TailscaleAccess from './TailscaleAccess.vue'
 
@@ -13,9 +12,6 @@ const report = {
   vetoed: false,
   canToggle: true,
   request: {origin: 'DIRECT', login: null},
-  applicationProtected: false,
-  applicationOnlyUserCount: 0,
-  applicationOnlyUserNames: [],
   allowedUserCount: 1,
   allowedUsers: ['local@example.invalid'],
   allowedUserNames: ['Alex Example'],
@@ -25,7 +21,8 @@ const report = {
   readiness: [{id: 'host', severity: 'WARN', message: 'Missing MagicDNS name.', fix: 'Set bootui.allowed-hosts.'}],
   accessLog: {allowed: 0, denied: 0, byReason: {}, recent: []},
   port: 9091,
-  apiPath: '/host/internal/bootui-api'
+  uiPath: '/bootui',
+  apiPath: '/bootui/api'
 }
 const on = {...report, enabled: true, overridden: true}
 const empty = {...report, allowedUserCount: 0, allowedUsers: [], allowedUserNames: []}
@@ -49,14 +46,13 @@ const response = (body, status = 200) =>
   new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json'}})
 let wrapper
 
-async function open(overrides = {}, panel = writable, platform = 'spring-boot') {
+async function open(overrides = {}, panel = writable) {
   const fetch = vi.fn().mockResolvedValueOnce(response({...report, ...overrides}))
   vi.stubGlobal('fetch', fetch)
   document.cookie = 'XSRF-TOKEN=fixture; path=/'
   wrapper = mount(TailscaleAccess, {
     attachTo: document.body,
-    props: {panel},
-    global: {provide: {panels: ref({platform})}}
+    props: {panel}
   })
   await flushPromises()
   return fetch
@@ -70,45 +66,6 @@ afterEach(() => {
 })
 
 describe('Tailscale Access', () => {
-  it('explains the default boundary and shows how to opt in without changing it', async () => {
-    const fetch = await open()
-    expect(wrapper.get('#guard-policy').text()).toContain('Console only')
-    expect(wrapper.get('#guard-policy').text()).toContain('leaves the app reachable')
-    expect(wrapper.get('#tailscale-panel-serve').text()).toContain('bootui.tailscale.protect-application=true')
-    expect(wrapper.get('#tailscale-panel-serve').text()).toContain('# bootui.tailscale.application-only-users=')
-    expect(wrapper.find('#app-only-users').exists()).toBe(false)
-    expect(fetch).toHaveBeenCalledTimes(1)
-  })
-
-  it('separates app-only names and copies the app root instead of the console path', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    vi.stubGlobal('navigator', {clipboard: {writeText}})
-    const root = document.createElement('meta')
-    root.name = 'bootui-application-path'
-    root.content = '/host/'
-    document.head.appendChild(root)
-    try {
-      await open({
-        ...on,
-        applicationProtected: true,
-        applicationOnlyUserCount: 1,
-        applicationOnlyUserNames: ['Sam'],
-        lastCheck: {...discovered, serve: true, funnel: false, httpsPort: 9443, hostAllowed: true, checkId: null}
-      })
-      expect(wrapper.get('#guard-policy').text()).toContain('App and console')
-      expect(wrapper.get('[aria-labelledby="app-only-users"]').text()).toContain('Sam')
-      expect(wrapper.get('[aria-labelledby="tailscale-users"]').text()).not.toContain('Sam')
-      await wrapper
-        .findAll('button')
-        .find((button) => button.text() === 'Copy app URL')
-        .trigger('click')
-      await flushPromises()
-      expect(writeText).toHaveBeenCalledWith('https://dev.test.ts.net:9443/host/')
-    } finally {
-      root.remove()
-    }
-  })
-
   it('shows the last check on load and copies just the matching BootUI URL', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', {clipboard: {writeText}})
@@ -130,7 +87,7 @@ describe('Tailscale Access', () => {
 
   it.each([
     [null, 'different port'],
-    [{...discovered, funnel: false}, 'The app listens on port 9091, but Tailscale Serve is not forwarding to it.'],
+    [{...discovered, funnel: false}, 'Tailscale Serve is not forwarding /bootui on port 9091.'],
     [{...discovered, connection: 'DISCONNECTED', checkId: null}, 'Connect Tailscale'],
     [{...discovered, serve: true, funnel: false}, 'No matching HTTPS route'],
     [{...discovered, serve: true, funnel: true, httpsPort: 9443}, 'Funnel is configured'],
@@ -299,7 +256,7 @@ describe('Tailscale Access', () => {
     expect(wrapper.text()).not.toContain('Serve address allowed')
   })
 
-  it('copies the app-specific Serve command, not a guessed URL, after switching on', async () => {
+  it('copies only a path-preserving console command after switching on', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', {clipboard: {writeText}})
     const fetch = await open()
@@ -310,13 +267,29 @@ describe('Tailscale Access', () => {
     await flushPromises()
     const panel = wrapper.get('[aria-labelledby="guard-state"]')
     const button = panel.findAll('button').find((button) => button.text() === 'Copy command')
-    expect(panel.text()).toContain('share the whole app')
+    expect(panel.text()).toContain('This switch controls access to BootUI only.')
     expect(panel.text()).not.toContain('Copy URL')
     await button.trigger('click')
     await flushPromises()
-    expect(writeText).toHaveBeenCalledWith('tailscale serve --https=8443 http://127.0.0.1:9091')
+    expect(writeText).toHaveBeenCalledWith(
+      'tailscale serve --https=8443 --set-path=/bootui http://127.0.0.1:9091/bootui'
+    )
     expect(button.text()).toBe('Copied')
     expect(fetch).toHaveBeenCalledTimes(3)
+  })
+
+  it('never suggests a common parent for separate console and API paths', async () => {
+    await open({uiPath: '/host/dev', apiPath: '/host/dev-api', lastCheck: {...discovered, funnel: false}})
+    expect(wrapper.text()).toContain('Configure two HTTPS routes')
+    expect(wrapper.text()).toContain('/host/dev-api')
+    expect(wrapper.text()).not.toContain('tailscale serve --https')
+    expect(wrapper.text()).not.toContain('Copy command')
+  })
+
+  it.each(['/', '/dev/../app', '/dev;echo'])('does not offer a command for invalid mount %s', async (uiPath) => {
+    await open({uiPath})
+    expect(wrapper.text()).toContain('Invalid Tailscale access status response')
+    expect(wrapper.text()).not.toContain('tailscale serve --https')
   })
 
   it('can turn access off before discovery finishes and ignores its late result', async () => {
@@ -479,33 +452,30 @@ describe('Tailscale Access', () => {
     expect(wrapper.text()).not.toContain('private=value')
   })
 
-  it.each([
-    ['spring-boot-reactive', 'server.address'],
-    ['quarkus', 'quarkus.http.host']
-  ])('keeps %s setup copy-only and offers keyboard tabs and targeted cleanup', async (platform, bind) => {
+  it('uses the full custom console path and keeps token guidance separate from Serve', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', {clipboard: {writeText}})
-    const fetch = await open({}, writable, platform)
+    const fetch = await open({uiPath: '/host/dev', apiPath: '/host/dev/api'})
     await wrapper.get('#tailscale-setup summary').trigger('click')
     const serve = wrapper.get('#tailscale-panel-serve')
-    expect(serve.text()).toContain('tailscale serve --https=8443 http://127.0.0.1:9091')
+    expect(serve.text()).toContain('tailscale serve --https=8443 --set-path=/host/dev http://127.0.0.1:9091/host/dev')
     expect(serve.text()).toContain('tailscale serve status')
     expect(serve.text()).not.toContain('Check the console and API')
     expect(serve.text()).not.toContain('local@example.invalid')
     await serve.get('button').trigger('click')
     expect(writeText).toHaveBeenCalledWith(serve.get('pre').text())
+    writeText.mockRejectedValueOnce(new Error('denied'))
+    await serve.get('button').trigger('click')
+    await flushPromises()
+    expect(serve.get('[role="alert"]').text()).toContain('copy it manually')
     const tabs = wrapper.findAll('[role="tab"]')
     await tabs[0].trigger('keydown', {key: 'ArrowRight'})
     expect(document.activeElement).toBe(tabs[1].element)
     expect(wrapper.findAll('[role="tab"][tabindex="0"]')).toHaveLength(1)
     expect(serve.isVisible()).toBe(false)
     const direct = wrapper.get('#tailscale-panel-direct')
-    expect(direct.text()).toContain(`${bind}=<tailnet-ip>`)
+    expect(direct.find('button').exists()).toBe(false)
     expect(direct.text()).toContain('BOOTUI_AUTHENTICATION_TOKEN')
-    writeText.mockRejectedValueOnce(new Error('denied'))
-    await direct.get('button').trigger('click')
-    await flushPromises()
-    expect(direct.get('[role="alert"]').text()).toContain('copy it manually')
     await tabs[1].trigger('keydown', {key: 'End'})
     expect(wrapper.get('#tailscale-panel-avoid').text()).toContain('--tls-terminated-tcp')
     expect(wrapper.get('#tailscale-panel-avoid').find('button').exists()).toBe(false)

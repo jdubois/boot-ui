@@ -101,8 +101,7 @@ public class BootUiQuarkusSafetyFilter {
 
     BootUiQuarkusSafetyFilter(Config config, ContainerGatewayDetector gatewayDetector) {
         this.config = config;
-        this.tailscale = QuarkusTailscale.state(
-                config, io.quarkus.runtime.ImageMode.current() == io.quarkus.runtime.ImageMode.JVM);
+        this.tailscale = QuarkusTailscale.state(config);
         this.launched = QuarkusRun.current() != null;
         this.gatewayDetector = gatewayDetector;
     }
@@ -127,14 +126,6 @@ public class BootUiQuarkusSafetyFilter {
     void handle(RoutingContext rc) {
         String relativePath = bootUiRelativePath(rc.normalizedPath());
         if (!isBootUiRequest(relativePath)) {
-            if (tailscale.protectsApplication()) {
-                Reject denied = tailscale.applicationRejection(
-                        QuarkusTailscale.identity(rc.request()), rawPeerAddress(rc.request()));
-                if (denied != null) {
-                    reject(rc, denied.message());
-                    return;
-                }
-            }
             rc.next();
             return;
         }

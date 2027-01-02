@@ -245,9 +245,10 @@ including `bootui.agent.enabled=false` and explicit `bootui.mcp.enabled=OFF` or 
 [Activation and safety](setup/activation.md#one-launch-without-a-profile) still apply.
 
 **Unreleased**: unlike the latest release, `--tailscale` requests foreground [Tailscale Serve](setup/tailscale.md)
-for the **entire application** on HTTPS port 8443. Configure Tailscale access `ON`, allowed users and the exact
-MagicDNS name first. Restrict access to your own devices. The launcher does not turn on
-[whole-app protection](setup/tailscale.md#protect-the-application) for you. The CLI requires an empty Serve configuration,
+for the **BootUI path only** on HTTPS port 8443. If the API is outside that path, the launcher refuses to
+share rather than forwarding the application root. Use [separate mounts](setup/tailscale.md#custom-paths) instead.
+Configure Tailscale access `ON`, allowed users and the exact
+MagicDNS name first. Restrict access to your own devices. The CLI requires an empty Serve configuration,
 a verified loopback HTTP listener and a compatible integration that locks access on. Use `--no-mcp`
 unless you intend to share MCP too. To stop only the route, run the printed `bootui run --off <run-id>`
 command in a second terminal on the same machine and check the original terminal for confirmation.

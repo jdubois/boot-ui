@@ -148,13 +148,12 @@ in place of Spring Boot's default 404 and 500 HTML pages. Restart the applicatio
 ### Tailscale identity
 
 **Unreleased**: the latest release does not check Tailscale identities.
+These properties apply only to BootUI's UI and API, not to other application routes.
 
 | Property | Default | Effect |
 | --- | --- | --- |
 | `bootui.tailscale.enabled` | `OFF` | `OFF` and `AUTO` block detected Tailscale access. `ON` requires an allowed identity for marked proxy requests. Detected Funnel traffic is always blocked. |
-| `bootui.tailscale.allowed-users` | _(empty)_ | Comma-separated exact console logins, compared without regard to case. An empty list admits nobody to BootUI unless you [allow the local account until restart](setup/tailscale.md). Console users also pass the optional app gate. |
-| `bootui.tailscale.protect-application` | `false` | [Protect application routes](setup/tailscale.md#protect-the-application) on the development listener. Allow direct loopback and require access ON plus a listed identity for proxy traffic. Reject non-loopback app requests. Restart required. |
-| `bootui.tailscale.application-only-users` | _(empty)_ | Extra comma-separated Tailscale logins that may reach the protected app but not BootUI. Requires application protection and must not overlap the console list. Restart required. |
+| `bootui.tailscale.allowed-users` | _(empty)_ | Comma-separated exact Tailscale logins, compared without regard to case. An empty list admits nobody unless you [allow the local account until restart](setup/tailscale.md). A configured list cannot be edited in the panel. |
 
 Set these outside console overrides. For access at startup, add the full MagicDNS name to `bootui.allowed-hosts`.
 The [local switch](setup/tailscale.md) can instead allow the exact detected Serve address for this run.

@@ -3943,7 +3943,11 @@ support `bootui.panels.<panel-id>.read-only`. These properties are specified pan
 
 BootUI must be secure by default.
 
-**Unreleased**: unlike the latest release, BootUI checks Tailscale access after source admission and before
+**Unreleased**: Tailscale policy and its access log apply only to the configured BootUI UI and API mounts.
+Never change the host application's listener, authentication, authorization or handling of other routes.
+Console grants do not extend to raw Actuator data added by BootUI or to BootUI's Spring developer
+error views. Neither is offered to detected Serve clients, regardless of the switch.
+Unlike the latest release, BootUI checks Tailscale access after source admission and before
 Host and write checks. Always refuse `Tailscale-Funnel-Request` (`FUNNEL_REQUEST`). `OFF` (default) and
 `AUTO` refuse any `Tailscale-*` header (`TAILSCALE_DISABLED`). In either mode, the `X-Forwarded-For`
 and `X-Forwarded-Host` pair without Tailscale headers is refused as `AMBIGUOUS_PROXY`.
@@ -3954,23 +3958,14 @@ the effective allow-list yields `TAILNET_USER_NOT_ALLOWED`. All use the existing
 shape. Accept plain ASCII or UTF-8 RFC 2047 Q-encoded logins, compared case-insensitively. No header
 confers socket trust or replaces bearer authentication.
 
-**Unreleased**: `bootui.tailscale.protect-application=true` adds a deny-only HTTP gate on ordinary application
-routes while BootUI is active on the JVM. The latest release has no application gate. Default `false`
-leaves those routes untouched. Require a raw loopback peer. Unmarked loopback passes unchanged; every
-marked request, including a single forwarding marker, requires ON, no Funnel, and one valid identity from
-the effective console list or `bootui.tailscale.application-only-users`. Reject other requests with 403.
-The latter list requires opt-in and must be disjoint from console logins, including temporary grants.
-Never confer an application principal, replace application security or widen the BootUI guard. These
-settings are startup-only; they do not protect other listeners or inactive deployments.
-
 **Unreleased**: `GET <api>/tailscale-access` returns `enabled`, `configuredMode`, `overridden`, `vetoed`,
-`applicationProtected`, `applicationOnlyUserCount`, `applicationOnlyUserNames`,
 `locked`, `canToggle`, `request` (observed origin and nullable, exposure-controlled login), `allowedUserCount`,
 `allowedUsers`, `allowedUserNames`, `temporaryUser`, `configuredHostname`, `lastCheck`, `readiness`,
-`accessLog`, `port` and `apiPath`. Only direct local views can see names, logins, temporary status,
+`accessLog`, `port`, `uiPath` and `apiPath`. Both paths include the application prefix.
+Only direct local views can see names, logins, temporary status,
 the configured MagicDNS host and the latest check. Metadata-only exposure hides names, logins, host
 and check. Re-evaluate readiness and host membership on each read without contacting the daemon.
-The console log excludes ordinary app traffic. It has process-lifetime `allowed` and `denied` totals, denial counts `byReason` and the last 50 decisions
+The log has process-lifetime `allowed` and `denied` totals, denial counts `byReason` and the last 50 decisions
 in `recent` (newest first: `time` in epoch milliseconds, `login`, `displayName`, `method`, sanitized `path`, `allowed`, `reason`).
 Record policy refusals, refused toggles and detected requests. A downstream 401 or 403 counts as denied;
 other statuses count as allowed, regardless of operation success. Do not record query strings.
@@ -3986,8 +3981,10 @@ this path. Neither changes the switch, starts Serve or edits properties. The lat
 
 `/check` returns `checkedAt` (epoch milliseconds), `source`, `connection`, exposure-controlled `login`,
 `displayName` and `hostname`, nullable `hostAllowed`, `temporaryHost`, `magicDns`, `serve`, `funnel`, `httpsPort`, `message`
-and `checkId`. Only report a matching HTTPS root proxy to this application's loopback port when Funnel
-is known to be off. Cache one observation in memory until the next check or restart. The panel calls `/check`
+and `checkId`. Report `httpsPort` only when Funnel is known to be off and the MagicDNS HTTPS listener
+forwards exactly the UI mount to the same path on this application's loopback HTTP port. If the API is
+outside the UI mount, require its own matching handler on that listener. Never accept a root proxy or
+extra handlers for automatic discovery. Cache one observation until the next check or restart. The panel calls `/check`
 after an acknowledged switch to ON or an explicit recheck, never on page load. Reads are limited to one
 check at a time, 3 seconds and 1 MiB per read. Unknown sharing flags are null.
 Only a check started during the current locally switched-on session can enable `temporaryHost`.
@@ -4365,7 +4362,9 @@ Design rules:
 - **Unreleased**: unlike the latest release, `bootui run` accepts mutually exclusive `--tailscale` and
   `--no-tailscale`. The launcher requires the integration to acknowledge a locked ON or vetoed OFF policy
   respectively. Only an explicit managed launch can start foreground Serve after verifying the app and
-  an empty Serve configuration. `bootui run --off <run-id>` requests cleanup from the owning launcher,
+  an empty Serve configuration. Require the API under the UI mount and use the verified UI path for
+  both `--set-path` and the loopback target. Never fall back to `/`.
+  `bootui run --off <run-id>` requests cleanup from the owning launcher,
   never a global reset. The access setting remains locked until the application exits.
 - `bootui run [--no-agent] [--no-mcp]` is a local launch, not an MCP tool. It needs no running
   target and skips the passive update check. Use Spring Boot with Maven `spring-boot:run` or single-project

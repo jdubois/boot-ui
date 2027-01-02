@@ -50,8 +50,13 @@ public class TailscaleAccessResource {
 
     @GET
     public TailscaleAccessStatus status(@Context RoutingContext context) {
-        var settings = new TailscaleAccessState.Settings(
+        return filter.tailscale().status(context.get(TailscaleAccessState.REQUEST), settings(), exposure);
+    }
+
+    private TailscaleAccessState.Settings settings() {
+        return new TailscaleAccessState.Settings(
                 port.localServerPort(),
+                QuarkusBootUiPaths.applicationPath(config, QuarkusBootUiPaths.uiPath(config)),
                 QuarkusBootUiPaths.applicationApiPath(config),
                 config.getOptionalValues("bootui.allowed-hosts", String.class).orElse(List.of()),
                 flag("bootui.allow-non-localhost"),
@@ -61,7 +66,6 @@ public class TailscaleAccessResource {
                 false,
                 flag("quarkus.http.proxy.proxy-address-forwarding") && flag("quarkus.http.proxy.enable-forwarded-host"),
                 new QuarkusPanelAccessConfig(config).isPanelReadOnly(BootUiPanels.TAILSCALE_ACCESS));
-        return filter.tailscale().status(context.get(TailscaleAccessState.REQUEST), settings, exposure);
     }
 
     private boolean flag(String name) {
@@ -98,9 +102,7 @@ public class TailscaleAccessResource {
                     .entity(Map.of("error", state.refusalMessage(request)))
                     .build());
         }
-        var hosts =
-                config.getOptionalValues("bootui.allowed-hosts", String.class).orElse(List.of());
-        return state.check(request, hosts, port.localServerPort(), exposure, TailscaleAccessResource::decode)
+        return state.check(request, settings(), exposure, TailscaleAccessResource::decode)
                 .thenApply(result ->
                         Response.ok(result).header("Cache-Control", "no-store").build());
     }

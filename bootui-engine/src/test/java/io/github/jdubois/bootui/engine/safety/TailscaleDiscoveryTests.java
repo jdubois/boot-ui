@@ -38,19 +38,20 @@ class TailscaleDiscoveryTests {
                             Map.of("LoginName", "local@example.org", "DisplayName", "Alex Example")));
 
     @Test
-    void matchesTheApplicationsHttpsRouteRatherThanAnotherListenerOrFunnel() {
+    void matchesTheConsoleHttpsRouteRatherThanAnotherListenerOrFunnel() {
         var route = Map.of(
                 "TCP",
                 Map.of("443", Map.of("HTTPS", true)),
                 "Web",
                 Map.of(
                         "node.test.ts.net:443",
-                        Map.of("Handlers", Map.of("/", Map.of("Proxy", "http://127.0.0.1:8080")))));
+                        Map.of("Handlers", Map.of("/bootui", Map.of("Proxy", "http://127.0.0.1:8080/bootui")))));
         TailscaleDiscovery.Source source = sharing -> sharing ? Map.of("Foreground", Map.of("run", route)) : STATUS;
-        var result = TailscaleDiscovery.discover(List.of(source), 8080);
+        var result = TailscaleDiscovery.discover(List.of(source), 8080, "/bootui", "/bootui/api");
         assertThat(result.httpsPort()).isEqualTo(443);
         assertThat(result.displayName()).isEqualTo("Alex Example");
-        assertThat(TailscaleDiscovery.discover(List.of(source), 8081).httpsPort())
+        assertThat(TailscaleDiscovery.discover(List.of(source), 8081, "/bootui", "/bootui/api")
+                        .httpsPort())
                 .isNull();
         assertThat(TailscaleDiscovery.discover(
                                 List.of(sharing -> sharing
@@ -60,8 +61,40 @@ class TailscaleDiscoveryTests {
                                                 "AllowFunnel",
                                                 Map.of("node.test.ts.net:443", true))
                                         : STATUS),
-                                8080)
+                                8080,
+                                "/bootui",
+                                "/bootui/api")
                         .httpsPort())
+                .isNull();
+    }
+
+    @Test
+    void requiresExactPublicAndBackendPathsIncludingASeparateApiMount() {
+        var handlers = new java.util.HashMap<String, Object>();
+        var route = Map.of(
+                "TCP",
+                Map.of("8443", Map.of("HTTPS", true)),
+                "Web",
+                Map.of("node.test.ts.net:8443", Map.of("Handlers", handlers)));
+        List<TailscaleDiscovery.Source> sources = List.of(sharing -> sharing ? route : STATUS);
+        String base = "http://127.0.0.1:8080";
+        String ui = "/host/dev";
+        String api = "/host/dev-api";
+        handlers.put("/", Map.of("Proxy", base));
+        assertThat(TailscaleDiscovery.discover(sources, 8080, ui, ui + "/api").httpsPort())
+                .isNull();
+        handlers.clear();
+        handlers.put(ui, Map.of("Proxy", base));
+        assertThat(TailscaleDiscovery.discover(sources, 8080, ui, ui + "/api").httpsPort())
+                .isNull();
+        handlers.put(ui, Map.of("Proxy", base + ui));
+        assertThat(TailscaleDiscovery.discover(sources, 8080, ui, api).httpsPort())
+                .isNull();
+        handlers.put(api, Map.of("Proxy", base + api));
+        assertThat(TailscaleDiscovery.discover(sources, 8080, ui, api).httpsPort())
+                .isEqualTo(8443);
+        handlers.put("/", Map.of("Proxy", base));
+        assertThat(TailscaleDiscovery.discover(sources, 8080, ui, api).httpsPort())
                 .isNull();
     }
 

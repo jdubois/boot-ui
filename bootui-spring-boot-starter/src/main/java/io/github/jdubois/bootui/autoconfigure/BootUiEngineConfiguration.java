@@ -262,9 +262,7 @@ public class BootUiEngineConfiguration {
                 List.of(settings.getAllowedUsers()),
                 launch == null ? null : launch.getSource().tailscale(),
                 List.of(properties.getAllowedHosts()),
-                exposure::valueExposure,
-                settings.isProtectApplication(),
-                List.of(settings.getApplicationOnlyUsers()));
+                exposure::valueExposure);
     }
 
     /**

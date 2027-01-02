@@ -2,6 +2,8 @@
 export function registerTailscaleAccessTests(test, expect, {uiPath = '/bootui', apiPath = '/bootui/api'} = {}) {
   const endpoint = `${apiPath}/tailscale-access`
   const path = `${uiPath}/#/tailscale-access`
+  const splitMounts = !apiPath.startsWith(`${uiPath}/`)
+  const command = (port) => `tailscale serve --https=8443 --set-path=${uiPath} http://127.0.0.1:${port}${uiPath}`
   const access = (page) => page.getByRole('switch', {name: 'Enable Tailscale access'})
 
   test('Tailscale Access keeps forwarded requests view-only and honors both mounts', async ({page}) => {
@@ -9,7 +11,6 @@ export function registerTailscaleAccessTests(test, expect, {uiPath = '/bootui', 
     await page.goto(path)
     await expect(page.getByRole('heading', {name: 'Tailscale Access', exact: true})).toBeVisible()
     await expect(access(page)).toBeDisabled()
-    await expect(access(page)).toHaveAccessibleDescription(/Console only.*leaves the app reachable/)
     await expect(page.getByRole('button', {name: 'Check Tailscale configuration'})).toHaveCount(0)
     await expect(access(page)).toHaveAccessibleDescription(/Change this from the machine/)
     await expect(page.getByText('Through a proxy', {exact: true})).toBeVisible()
@@ -21,16 +22,20 @@ export function registerTailscaleAccessTests(test, expect, {uiPath = '/bootui', 
     const setup = page.getByRole('tabpanel')
     await expect(setup).toHaveCount(1)
     await expect(setup).toContainText('Tailscale Serve uses your Tailscale identity, not a BootUI token.')
-    await expect(setup).toContainText('bootui.tailscale.protect-application=true')
-    await expect(setup).toContainText('bootui.tailscale.application-only-users')
     await expect(setup).not.toContainText('https://')
-    await expect(setup).toContainText(`http://127.0.0.1:${new URL(page.url()).port}`)
+    if (splitMounts) {
+      await expect(setup).toContainText('Configure two HTTPS routes')
+      await expect(setup).toContainText(apiPath)
+      await expect(setup).not.toContainText('tailscale serve --https')
+    } else {
+      await expect(setup).toContainText(command(new URL(page.url()).port))
+    }
     const serve = page.getByRole('tab', {name: 'Tailscale Serve (recommended)'})
     await serve.press('ArrowRight')
     await expect(page.getByRole('tab', {name: 'Direct access with a token', selected: true})).toBeFocused()
     await expect(setup).toContainText('BootUI bearer token for non-local API access:')
     await expect(setup).toContainText('BOOTUI_AUTHENTICATION_TOKEN')
-    await expect(setup).toContainText(`${apiPath}/panels`)
+    await expect(setup).not.toContainText('bootui.allow-non-localhost=true')
     await page.keyboard.press('End')
     await expect(setup).toContainText('Never use Funnel')
     await expect(page.getByRole('button', {name: /^Copy:/})).toHaveCount(0)
@@ -109,7 +114,7 @@ export function registerTailscaleAccessTests(test, expect, {uiPath = '/bootui', 
       })
       const read = async () => (await request.get(endpoint)).json()
       const before = await read()
-      expect(before).toMatchObject({enabled: false, canToggle: true, request: {origin: 'DIRECT'}})
+      expect(before).toMatchObject({enabled: false, canToggle: true, request: {origin: 'DIRECT'}, uiPath, apiPath})
       await page.goto(path)
       const control = access(page)
       await expect(control).toBeEnabled()
@@ -132,8 +137,14 @@ export function registerTailscaleAccessTests(test, expect, {uiPath = '/bootui', 
         expect(write.status()).toBe(200)
         await expect(control).toBeChecked()
         const panel = page.getByRole('region', {name: 'Tailscale access is ON'})
-        await expect(panel.getByRole('button', {name: 'Copy command'})).toBeVisible()
-        await expect(panel).toContainText(`tailscale serve --https=8443 http://127.0.0.1:${before.port}`)
+        await expect(panel).toContainText('This switch controls access to BootUI only.')
+        if (splitMounts) {
+          await expect(panel.getByRole('button', {name: 'Copy command'})).toHaveCount(0)
+          await expect(panel).toContainText('The console and API use separate paths')
+        } else {
+          await expect(panel.getByRole('button', {name: 'Copy command'})).toBeVisible()
+          await expect(panel).toContainText(command(before.port))
+        }
         expect(checks).toBe(1)
         await expect(control).toBeFocused()
         await expect(live).toContainText('Tailscale access is ON')

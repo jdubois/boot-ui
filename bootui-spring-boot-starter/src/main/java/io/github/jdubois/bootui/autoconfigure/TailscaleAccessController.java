@@ -30,7 +30,7 @@ public class TailscaleAccessController {
     private final BootUiProperties properties;
     private final BootUiExposure exposure;
     private final Environment environment;
-    private final String apiPath;
+    private final String basePath;
 
     public TailscaleAccessController(
             TailscaleAccessState state,
@@ -41,25 +41,27 @@ public class TailscaleAccessController {
         this.properties = properties;
         this.exposure = exposure;
         environment = context.getEnvironment();
-        apiPath = BootUiEngineConfiguration.resolveMappingsBasePath(context, environment) + properties.getApiPath();
+        basePath = BootUiEngineConfiguration.resolveMappingsBasePath(context, environment);
     }
 
     @GetMapping
     public TailscaleAccessStatus status(
             @RequestAttribute(TailscaleAccessState.REQUEST) TailscaleAccessState.Request request) {
+        return state.status(request, settings(), exposure);
+    }
+
+    private TailscaleAccessState.Settings settings() {
         String token = properties.getAuthentication().getToken();
-        return state.status(
-                request,
-                new TailscaleAccessState.Settings(
-                        environment.getProperty("local.server.port", Integer.class, 0),
-                        apiPath,
-                        List.of(properties.getAllowedHosts()),
-                        properties.isAllowNonLocalhost(),
-                        token != null && !token.isBlank(),
-                        NativeForwarding.enabled(environment),
-                        false,
-                        properties.isPanelReadOnly(BootUiPanels.TAILSCALE_ACCESS)),
-                exposure);
+        return new TailscaleAccessState.Settings(
+                environment.getProperty("local.server.port", Integer.class, 0),
+                basePath + properties.getPath(),
+                basePath + properties.getApiPath(),
+                List.of(properties.getAllowedHosts()),
+                properties.isAllowNonLocalhost(),
+                token != null && !token.isBlank(),
+                NativeForwarding.enabled(environment),
+                false,
+                properties.isPanelReadOnly(BootUiPanels.TAILSCALE_ACCESS));
     }
 
     @PostMapping(path = "/toggle", consumes = "application/json")
@@ -81,12 +83,7 @@ public class TailscaleAccessController {
             return CompletableFuture.completedFuture(
                     ResponseEntity.status(403).body(Map.of("error", state.refusalMessage(request))));
         }
-        return state.check(
-                        request,
-                        List.of(properties.getAllowedHosts()),
-                        environment.getProperty("local.server.port", Integer.class, 0),
-                        exposure,
-                        TailscaleAccessController::decode)
+        return state.check(request, settings(), exposure, TailscaleAccessController::decode)
                 .thenApply(result -> ResponseEntity.ok()
                         .cacheControl(org.springframework.http.CacheControl.noStore())
                         .body(result));

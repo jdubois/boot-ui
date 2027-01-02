@@ -11,7 +11,6 @@ import io.github.jdubois.bootui.engine.safety.LocalhostGuardRequest;
 import io.github.jdubois.bootui.engine.safety.TailscaleAccessState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.actuate.endpoint.web.WebServerNamespace;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -151,22 +150,7 @@ public class ReactiveLocalhostOnlyFilter extends AbstractReactiveBootUiFilter im
     }
 
     public boolean permitsDeveloperPage(ServerHttpRequest request) {
-        return tailscale.rejection(ReactivePeerAddress.identity(request)) == null;
-    }
-
-    public Mono<Void> filterApplication(ServerWebExchange exchange, WebFilterChain chain) {
-        ServerHttpRequest request = exchange.getRequest();
-        // The management child context inherits the application's WebFilters, but has its own Actuator guard.
-        if (!tailscale.protectsApplication() || isBootUiRequest(request)) return chain.filter(exchange);
-        var context = exchange.getApplicationContext();
-        if (context != null && WebServerNamespace.MANAGEMENT.equals(WebServerNamespace.from(context))) {
-            return chain.filter(exchange);
-        }
-        Reject denied = tailscale.applicationRejection(ReactivePeerAddress.identity(request), remoteAddress(request));
-        if (denied != null) {
-            return writeJson(exchange, HttpStatus.FORBIDDEN, "{\"error\":\"" + denied.message() + "\"}");
-        }
-        return chain.filter(exchange);
+        return !ReactivePeerAddress.identity(request).possibleServe();
     }
 
     private void logRejection(Reject reject, ServerHttpRequest request) {

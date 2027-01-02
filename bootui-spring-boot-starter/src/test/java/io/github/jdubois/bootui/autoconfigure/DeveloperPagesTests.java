@@ -45,9 +45,11 @@ class DeveloperPagesTests {
     static class Settings {}
 
     @ParameterizedTest
-    @CsvSource({"false,false", "true,false", "true,true"})
-    void springErrorViewsWinUnlessExplicitlyOverridden(boolean custom, boolean override, @TempDir Path dir)
-            throws Exception {
+    @CsvSource({"false,false,false", "true,false,false", "true,true,false", "true,true,true"})
+    void springErrorViewsWinUnlessExplicitlyOverriddenLocally(
+            boolean custom, boolean override, boolean serve, @TempDir Path dir) throws Exception {
+        properties.getTailscale().setEnabled(BootUiProperties.Mode.ON);
+        properties.getTailscale().setAllowedUsers(new String[] {"developer@example.org"});
         if (custom) {
             Files.createDirectories(dir.resolve("error"));
             Files.writeString(dir.resolve("error/404.html"), "Application not found");
@@ -57,7 +59,7 @@ class DeveloperPagesTests {
             "bootui.path=/tools",
             "bootui.developer-pages.override-application-pages=" + override
         };
-        String expected = custom && !override ? "Application not found" : "Your application is running";
+        String expected = custom && (!override || serve) ? "Application not found" : "Your application is running";
         new WebApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
                         TomcatServletWebServerAutoConfiguration.class,
@@ -78,13 +80,15 @@ class DeveloperPagesTests {
                                     .requestAttr(RequestDispatcher.ERROR_STATUS_CODE, 404)
                                     .with(request -> {
                                         request.setDispatcherType(DispatcherType.ERROR);
+                                        if (serve) request.addHeader("Tailscale-User-Login", "developer@example.org");
                                         return request;
                                     }))
                             .andReturn()
                             .getResponse();
                     assertThat(response.getStatus()).isEqualTo(404);
                     assertThat(response.getContentAsString()).contains(expected);
-                    if (override) assertThat(response.getContentAsString()).contains("/tools/#/mappings");
+                    if (override && !serve)
+                        assertThat(response.getContentAsString()).contains("/tools/#/mappings");
                 });
         new ReactiveWebApplicationContextRunner()
                 .withConfiguration(
@@ -93,18 +97,20 @@ class DeveloperPagesTests {
                 .withBean(ReactiveLocalhostOnlyFilter.class, () -> new ReactiveLocalhostOnlyFilter(properties))
                 .withPropertyValues(settings)
                 .run(context -> {
-                    var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/")
+                    var request = MockServerHttpRequest.get("/")
                             .remoteAddress(new InetSocketAddress("127.0.0.1", 8080))
                             .header("Sec-Fetch-Dest", "document")
                             .header("Host", "localhost")
-                            .accept(MediaType.TEXT_HTML));
+                            .accept(MediaType.TEXT_HTML);
+                    if (serve) request.header("Tailscale-User-Login", "developer@example.org");
+                    var exchange = MockServerWebExchange.from(request);
                     context.getBean(ErrorWebExceptionHandler.class)
                             .handle(exchange, new ResponseStatusException(HttpStatus.NOT_FOUND))
                             .block();
                     assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
                     String body = exchange.getResponse().getBodyAsString().block();
                     assertThat(body).contains(expected);
-                    if (override) assertThat(body).contains("/tools/#/mappings");
+                    if (override && !serve) assertThat(body).contains("/tools/#/mappings");
                 });
     }
 

@@ -995,21 +995,6 @@ public class BootUiAutoConfiguration {
     }
 
     @Bean
-    public FilterRegistrationBean<jakarta.servlet.Filter> bootUiTailscaleApplicationFilter(
-            LocalhostOnlyFilter filter, TailscaleAccessState tailscale) {
-        var registration = new FilterRegistrationBean<jakarta.servlet.Filter>(
-                (request, response, chain) -> filter.filterApplication(
-                        (jakarta.servlet.http.HttpServletRequest) request,
-                        (jakarta.servlet.http.HttpServletResponse) response,
-                        chain));
-        registration.setEnabled(tailscale.protectsApplication());
-        registration.addUrlPatterns("/*");
-        registration.setOrder(Integer.MIN_VALUE + 2);
-        registration.setName("bootUiTailscaleApplicationFilter");
-        return registration;
-    }
-
-    @Bean
     public FilterRegistrationBean<LocalhostOnlyFilter> bootUiLocalhostOnlyFilterRegistration(
             LocalhostOnlyFilter filter, BootUiProperties properties) {
         FilterRegistrationBean<LocalhostOnlyFilter> registration = new FilterRegistrationBean<>(filter);

@@ -1,10 +1,6 @@
 package io.github.jdubois.bootui.webfluxsample;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import io.github.jdubois.bootui.conformance.ActuatorSecurityContract;
-import io.github.jdubois.bootui.conformance.BootUiHttpProbe;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalManagementPort;
@@ -52,7 +48,6 @@ class ReactiveActuatorDefaultsSecurityIntegrationTests {
             "management.server.port=0",
             "management.server.address=0.0.0.0",
             "management.server.base-path=/manage",
-            "bootui.tailscale.protect-application=true",
             "management.endpoints.web.base-path=/actuator/private",
             "management.endpoints.web.path-mapping.env=environment",
             "management.endpoint.health.show-details=never",
@@ -65,16 +60,6 @@ class ReactiveActuatorManagementSecurityIntegrationTests {
 
     @LocalManagementPort
     int managementPort;
-
-    @Test
-    void applicationGateDoesNotChangeHostOwnedManagementHealth() {
-        var management = new BootUiHttpProbe("http://127.0.0.1:" + managementPort);
-        String path = "/manage/actuator/private/health";
-        var direct = management.get(path);
-        var throughProxy = management.get(path, Map.of("X-Forwarded-For", "192.0.2.1"));
-        assertThat(throughProxy.status()).isEqualTo(direct.status());
-        assertThat(throughProxy.body()).doesNotContain("Tailscale");
-    }
 
     @Test
     void guardsCustomManagementPortAndMappedPathButPreservesHostHealthPolicy() {
