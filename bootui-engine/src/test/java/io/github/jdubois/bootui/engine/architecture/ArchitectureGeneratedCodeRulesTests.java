@@ -136,13 +136,18 @@ class ArchitectureGeneratedCodeRulesTests {
                 .toList();
         assertThat(rules).hasSize(16);
         for (var platform : ArchitecturePlatform.values()) {
+            Set<String> skipped =
+                    switch (platform) {
+                        case SPRING -> Set.of();
+                        case QUARKUS -> Set.of("ARCH-CODE-003");
+                        case STANDALONE -> Set.of("ARCH-CODE-003", "ARCH-CODE-016", "ARCH-CODE-020");
+                    };
             for (var rule : rules) {
-                if (platform == ArchitecturePlatform.QUARKUS
-                        && rule.definition().id().equals("ARCH-CODE-003")) {
-                    // java.util.logging is a built-in Quarkus logging API, so the check does not run there.
-                    assertThat(rule.evaluate(new ArchitectureContext(classes, List.of("sample"), platform))
-                                    .status())
-                            .isEqualTo("SKIPPED");
+                if (skipped.contains(rule.definition().id())) {
+                    var context = new ArchitectureContext(classes, List.of("sample"), platform);
+                    assertThat(rule.evaluate(context).status()).isEqualTo("SKIPPED");
+                    assertThat(context.evidence().evaluated()).isTrue();
+                    assertThat(context.evidence().usable()).isFalse();
                     continue;
                 }
                 var baseline = rule.evaluate(new ArchitectureContext(handwritten, List.of("sample"), platform));

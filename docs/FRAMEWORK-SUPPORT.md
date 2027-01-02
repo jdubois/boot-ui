@@ -1,6 +1,6 @@
 # Framework support
 
-BootUI runs on three stacks from one codebase: **Spring MVC**, **Spring WebFlux**, and **Quarkus**. They share the same
+BootUI supports three framework stacks: **Spring MVC**, **Spring WebFlux**, and **Quarkus**. They share the same
 engine, the same console, and the same JSON contract, so what you learn on one carries over to the others.
 
 | Stack          | Panel availability                                  | Setup                               |
@@ -8,6 +8,25 @@ engine, the same console, and the same JSON contract, so what you learn on one c
 | Spring MVC     | Every panel. This is the reference stack.           | [Setup](./SETUP.md)                 |
 | Spring WebFlux | Every panel except **HTTP Sessions**.               | [WebFlux setup](./setup/webflux.md) |
 | Quarkus        | Most panels — see [below](#what-is-not-on-quarkus). | [Quarkus setup](./setup/quarkus.md) |
+| Plain Java (preview) | [JVM diagnostics and selected advisors](#plain-java-preview) | [Plain Java setup](setup/standalone.md) |
+
+## Plain Java preview
+
+**Unreleased:** the latest release has no [plain Java runtime adapter](setup/standalone.md).
+The preview runs on a loopback listener in an explicitly enabled development JVM.
+
+- [Live Memory, JVM Tuning, Heap Dump and Threads](features/runtime.md) inspect the running JVM.
+  Heap dumps require HotSpot support. Raw downloads are off by default.
+- Run [Memory](features/advisors.md#memory) or [Architecture](ARCHITECTURE-CHECKS.md) from the panel or Scorecard.
+  Architecture requires an application package and ArchUnit. Opening a panel never starts a scan.
+- Configuration shows masked system properties and environment variables. Dependencies lists local Maven
+  and embedded CycloneDX metadata, not external scan results. Java Agent reports status without claiming the agent.
+  These three panels are read-only.
+- Command Line and the opt-in MCP Server expose the [supported tools](CLI.md#every-command).
+- HTTP Exchanges requires the optional [Jakarta Servlet filter](setup/standalone.md#capture-jakarta-servlet-requests).
+
+Other panels show why they are unavailable. There is no bean container inspection, database
+integration or framework-specific advice.
 
 ## Startup compatibility
 

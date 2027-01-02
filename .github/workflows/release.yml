@@ -95,7 +95,7 @@ jobs:
         run: echo "SMOKE_JAVA21_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
 
       - name: Set up JDK 25
-        # Build all nine coordinates together. Shared/Spring/Q3 classfiles remain Java 17;
+        # Build all ten coordinates together. Shared/standalone/Spring/Q3 classfiles remain Java 17;
         # Q4 classfiles target Java 21. Legacy consumers still execute on Java 17.
         uses: actions/setup-java@v6
         env:
@@ -552,16 +552,16 @@ jobs:
           # Build only Central distribution modules and their required reactor dependencies during
           # publication. The complete reactor was already verified before the immutable release
           # commit and tag were created. bootui-agent-bridge is built here only because bootui-agent
-          # shades it into the published -javaagent jar, and the two parents only because they parent
+          # shades it into the published -javaagent jar, and the three parents only because they parent
           # the reactor; every published module carries a flattened, parentless POM.
           ./mvnw -B -ntp -Prelease clean install \
-            -pl .,bootui-engine,bootui-spring-boot-starter,bootui-ui,bootui-quarkus-parent,bootui-quarkus,bootui-quarkus-deployment,bootui-quarkus-4-parent,bootui-quarkus-4,bootui-quarkus-4-deployment,bootui-cli,bootui-agent-bridge,bootui-agent \
+            -pl .,bootui-engine,bootui-spring-boot-starter,bootui-ui,bootui-quarkus-parent,bootui-quarkus,bootui-quarkus-deployment,bootui-quarkus-4-parent,bootui-quarkus-4,bootui-quarkus-4-deployment,bootui-cli,bootui-standalone,bootui-agent-bridge,bootui-agent \
             -am
 
           # The bundle is assembled from the installed, signed files rather than by
           # central-publishing-maven-plugin: under Maven 3.10 the plugin stages resolver bookkeeping
           # (maven-metadata-local.xml) into POM-less directories, and Central rejects that bundle.
-          # The assembler bundles only the published coordinates, so bootui-agent-bridge and both
+          # The assembler bundles only the published coordinates, so bootui-agent-bridge and all three
           # parents stay out, and check-central-bundle.py refuses any other coordinate, any other
           # file, and any POM that is not flattened before a coordinate can be consumed.
           python3 .github/scripts/assemble_central_bundle.py "$LOCAL_REPO" "$VERSION" target/central-bundle.zip
@@ -581,7 +581,7 @@ jobs:
           VERSION="$(./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version | tail -n 1)"
           BASE="https://repo1.maven.org/maven2/com/julien-dubois/bootui"
 
-          # Every published artifact: one JAR per published module. Neither parent POM is published.
+          # Every published artifact: one JAR per published module. No parent POM is published.
           # This list must stay in sync with the publication reactor, assemble_central_bundle.py,
           # check-central-bundle.py, and consumer-smoke-tests.sh.
           # Missing any one artifact causes the release to fail with the coordinate in the error.
@@ -600,6 +600,7 @@ jobs:
             "bootui-cli/${VERSION}/bootui-cli-${VERSION}-all.jar"
             # The CI Action also requires the detached signature before it can run the CLI.
             "bootui-cli/${VERSION}/bootui-cli-${VERSION}-all.jar.asc"
+            "bootui-standalone/${VERSION}/bootui-standalone-${VERSION}.jar"
             # The -javaagent jar. bootui-agent-bridge is shaded inside it and is never published, so it
             # must never be polled here: it would only time out.
             "bootui-agent/${VERSION}/bootui-agent-${VERSION}.jar"
@@ -637,7 +638,7 @@ jobs:
 
           # The consumer smoke tests that ran against the staged candidate before publication, now against
           # Maven Central itself: Spring MVC and Spring WebFlux on the one starter, the CLI and its client,
-          # the Quarkus extension, and the Java agent. With no staged repository, the script removes every
+          # plain Java, both Quarkus extensions, and the Java agent. With no staged repository, the script removes every
           # local BootUI artifact first and requires each one to come from Maven Central.
           bash .github/scripts/consumer-smoke-tests.sh "$VERSION"
 

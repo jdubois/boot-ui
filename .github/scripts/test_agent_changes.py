@@ -15,6 +15,9 @@ ENGINE = "bootui-engine/src/main/java/io/github/jdubois/bootui/engine/"
 AGENT_EVIDENCE = [
     "bootui-agent/pom.xml",
     "bootui-agent-bridge/pom.xml",
+    "bootui-standalone/pom.xml",
+    "bootui-standalone/src/main/java/io/github/jdubois/bootui/standalone/BootUi.java",
+    ".github/scripts/fixtures/standalone/example/AgentHost.java",
     ENGINE + "javaagent/AgentSensorSettings.java",
     ENGINE + "journal/AgentEvidence.java",
     ENGINE + "journal/AsyncHandoffPayload.java",

@@ -5,6 +5,10 @@
 `bootui run` already requests the matching agent for one launch. Check the reported
 state before suggesting manual setup. Respect `--no-agent` and `bootui.agent.enabled=false`; never attach twice.
 
+**Unreleased:** the latest release cannot [start a standalone console from the agent](https://www.julien-dubois.com/boot-ui/setup/standalone#start-without-changing-the-application).
+That plain Java launch needs a trusted directory of matching companion JARs and an explicit development opt-in.
+It does not arm sensors. Do not attach to an existing JVM or add the companions to the application classpath.
+
 The BootUI Java agent powers Code Inventory, Code Paths, Side Effects, method probes, caught-exception findings, and
 executor-propagation diagnostics. When the user asks whether a change ran, where a route's handler time goes, what the
 application starts or contacts, or which exceptions code catches, and the agent is not attached, propose attaching it

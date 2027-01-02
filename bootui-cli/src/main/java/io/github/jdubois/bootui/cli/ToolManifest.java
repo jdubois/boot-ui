@@ -13,7 +13,7 @@ import java.util.Objects;
  * The command tree the CLI was built with, read from the generated {@code bootui-tools.json}.
  *
  * <p>It exists so {@code bootui --help} works without a running application. It is <em>not</em> the authority
- * on what a given instance exposes: the three stacks advertise different tool sets and panels can be disabled,
+ * on what a given instance exposes: stacks advertise different tool sets and panels can be disabled,
  * so what a specific application will actually answer comes from {@code GET /bootui/api/cli} at runtime.
  *
  * <p>The file is generated from {@code McpToolCatalog} and checked in, with a test that fails when the two
@@ -206,7 +206,7 @@ public final class ToolManifest {
 
         /** Whether every stack advertises this tool. */
         public boolean onEveryStack() {
-            return stacks.size() == 3;
+            return stacks.size() == 4;
         }
     }
 }

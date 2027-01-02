@@ -41,8 +41,12 @@ public abstract class AbstractCliConformanceTest {
     }
 
     private Response invoke(String tool, String body) {
-        return probe().request(
-                        "POST", CLI + "/tools/" + tool, Map.of("Content-Type", "application/json"), body, CLI_TIMEOUT);
+        return invoke(probe(), tool, body);
+    }
+
+    private static Response invoke(BootUiHttpProbe probe, String tool, String body) {
+        return probe.request(
+                "POST", CLI + "/tools/" + tool, Map.of("Content-Type", "application/json"), body, CLI_TIMEOUT);
     }
 
     private JsonNode catalogEntry(String tool) {
@@ -186,7 +190,11 @@ public abstract class AbstractCliConformanceTest {
 
     @Test
     void testCliCatalogDescribesTheToolsThisInstanceExposes() {
-        Response response = probe().get(CLI);
+        assertCatalog(probe());
+    }
+
+    public static void assertCatalog(BootUiHttpProbe probe) {
+        Response response = probe.get(CLI);
 
         assertThat(response.status()).isEqualTo(200);
         assertThat(response.isJson()).isTrue();
@@ -345,7 +353,11 @@ public abstract class AbstractCliConformanceTest {
 
     @Test
     void testCliReadToolReturnsThePayloadWithoutAJsonRpcEnvelope() {
-        Response response = invoke("get_overview", "{}");
+        assertReadPayload(probe());
+    }
+
+    public static void assertReadPayload(BootUiHttpProbe probe) {
+        Response response = invoke(probe, "get_overview", "{}");
 
         assertThat(response.status()).isEqualTo(200);
         assertThat(response.isJson()).isTrue();
@@ -375,14 +387,22 @@ public abstract class AbstractCliConformanceTest {
 
     @Test
     void testCliReadToolAcceptsAnEmptyBody() {
-        Response response = probe().request("POST", CLI + "/tools/get_overview", Map.of(), null);
+        assertEmptyBodyAccepted(probe());
+    }
+
+    public static void assertEmptyBodyAccepted(BootUiHttpProbe probe) {
+        Response response = probe.request("POST", CLI + "/tools/get_overview", Map.of(), null);
 
         assertThat(response.status()).isEqualTo(200);
     }
 
     @Test
     void testCliSearchToolAcceptsQueryAndLimit() {
-        Response response = invoke("get_config", "{\"query\":\"spring\",\"limit\":5}");
+        assertQueryAndLimitAccepted(probe());
+    }
+
+    public static void assertQueryAndLimitAccepted(BootUiHttpProbe probe) {
+        Response response = invoke(probe, "get_config", "{\"query\":\"spring\",\"limit\":5}");
 
         assertThat(response.status()).isEqualTo(200);
         assertThat(response.isJson()).isTrue();
@@ -390,7 +410,11 @@ public abstract class AbstractCliConformanceTest {
 
     @Test
     void testCliUnknownToolIsNotFound() {
-        Response response = invoke("no_such_tool", "{}");
+        assertUnknownToolNotFound(probe());
+    }
+
+    public static void assertUnknownToolNotFound(BootUiHttpProbe probe) {
+        Response response = invoke(probe, "no_such_tool", "{}");
 
         assertThat(response.status()).isEqualTo(404);
         assertThat(response.json().path("error").asText()).contains("no_such_tool");
@@ -427,7 +451,11 @@ public abstract class AbstractCliConformanceTest {
 
     @Test
     void testCliArgumentTheToolDoesNotDeclareIsRejected() {
-        Response response = invoke("get_overview", "{\"id\":\"anything\"}");
+        assertUndeclaredArgumentRejected(probe());
+    }
+
+    public static void assertUndeclaredArgumentRejected(BootUiHttpProbe probe) {
+        Response response = invoke(probe, "get_overview", "{\"id\":\"anything\"}");
 
         assertThat(response.status()).isEqualTo(400);
         assertThat(response.json().path("error").asText()).isNotBlank();
@@ -435,9 +463,13 @@ public abstract class AbstractCliConformanceTest {
 
     @Test
     void testCliPropertyOutsideEveryToolSchemaIsRejectedRatherThanIgnored() {
+        assertUnknownPropertyRejected(probe());
+    }
+
+    public static void assertUnknownPropertyRejected(BootUiHttpProbe probe) {
         // A misspelled filter must not come back as a successful, unfiltered report: the body reaches the
         // dispatcher verbatim, so binding cannot quietly drop what the tool never declared.
-        Response response = invoke("get_config", "{\"q\":\"spring\"}");
+        Response response = invoke(probe, "get_config", "{\"q\":\"spring\"}");
 
         assertThat(response.status()).isEqualTo(400);
         assertThat(response.json().path("error").asText()).contains("q");
@@ -445,7 +477,11 @@ public abstract class AbstractCliConformanceTest {
 
     @Test
     void testCliArgumentOfTheWrongTypeIsRejected() {
-        Response response = invoke("get_config", "{\"limit\":\"ten\"}");
+        assertWrongArgumentTypeRejected(probe());
+    }
+
+    public static void assertWrongArgumentTypeRejected(BootUiHttpProbe probe) {
+        Response response = invoke(probe, "get_config", "{\"limit\":\"ten\"}");
 
         assertThat(response.status()).isEqualTo(400);
         assertThat(response.json().path("error").asText()).isNotBlank();
@@ -554,7 +590,11 @@ public abstract class AbstractCliConformanceTest {
 
     @Test
     void testCliGetRejectsToolInvocation() {
-        Response response = probe().get(CLI + "/tools/get_overview");
+        assertGetRejected(probe());
+    }
+
+    public static void assertGetRejected(BootUiHttpProbe probe) {
+        Response response = probe.get(CLI + "/tools/get_overview");
 
         assertThat(response.status()).isIn(404, 405);
     }

@@ -7,6 +7,7 @@
   on the engine, the SPI, or an adapter; `CoreBoundaryArchitectureTests` enforces it.
 - `bootui-spring-boot-starter`: the Spring MVC/WebFlux adapter and its starter (auto-configuration, endpoints, safety,
   and the bundled UI). It brings no web stack; the application's own web starter decides.
+- `bootui-standalone`: **Unreleased** [plain Java adapter](setup/standalone.md), not in the latest release.
 - `bootui-ui`: Vue 3 frontend packaged into `META-INF/resources/bootui/`.
 - `bootui-conformance`: non-published HTTP test support and golden panel manifests for all adapters. Its reusable
   runners use JDK `HttpClient`, Jackson 2, JUnit and AssertJ without any host-framework dependency.
@@ -61,15 +62,15 @@ Published releases through **2.6.0** use the pre-Quarkus-4 distribution: seven c
 and `bootui-agent`.
 
 
-The additive distribution target is **nine** coordinates: those seven plus `bootui-quarkus-4` and
-`bootui-quarkus-4-deployment`. No release number is assigned here. Only the new runtime and deployment are published;
+Subsequent releases through 2.9.0 have nine coordinates, adding `bootui-quarkus-4` and `bootui-quarkus-4-deployment`.
+
+**Unreleased:** the candidate adds `bootui-standalone` to the latest release's nine coordinates.
 `bootui-parent`, both Quarkus parents, samples, fixtures, conformance, coverage, and the standalone agent bridge remain
 unpublished. Distribution POMs are flattened by `flatten-maven-plugin`: no `<parent>`, resolved dependency versions,
 and inlined project metadata.
 
 The release installs the publication reactor and uploads the allow-listed bundle assembled by
-`.github/scripts/assemble_central_bundle.py`. Historical release manifests retain their own artifact set; adding
-Quarkus 4 must not make a published seven-coordinate release appear incomplete.
+`.github/scripts/assemble_central_bundle.py`. Historical release manifests retain their own artifact set.
 `.github/scripts/stage-release-candidate.sh` builds the same bundle, unsigned, into a local file repository, and `.github/scripts/consumer-smoke-tests.sh <version> <directory>` runs the release's
 consumer smoke tests against it. `.github/scripts/published-cli-smoke.sh <spring-sample-jar>` runs the newest published
 `bootui-cli`, pinned by SHA-256, against the Spring sample built from the checkout, so a server change that breaks the

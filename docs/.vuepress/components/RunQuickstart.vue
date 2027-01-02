@@ -75,7 +75,7 @@ bootui run --help</code></pre></div>
         Your build and app run with your permissions. Only run projects you trust.
       </p>
       <p>
-        BootUI requests the Java agent and a local MCP server for this launch.
+        On Spring Boot and Quarkus, BootUI requests the Java agent and a local MCP server for this launch.
         Skip either or both with <code>--no-agent</code> and <code>--no-mcp</code>.
       </p>
       <p>

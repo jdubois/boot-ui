@@ -9,6 +9,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Plain Java support.** Use `bootui-standalone` to inspect a local JVM without a web framework through the console,
+  CLI or opt-in MCP server ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
+- **Plain Java dependencies.** Distinguish BootUI modules and shared runtime libraries in the classpath inventory
+  without implying a vulnerability scan ran ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
+- **Plain Java agent launch.** Start the console with `-javaagent` and local companion JARs without editing the
+  application or enabling instrumentation ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
+- **Jakarta Servlet capture.** Register a development filter to inspect HTTP timings, status and route rankings
+  without recording request URLs, headers or bodies ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
+- **Plain Java launcher.** Use `bootui run` with a Maven `exec:java` main class or Gradle `application` project
+  without editing the build ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
 - **Boxed numbers in Memory.** See when numeric wrappers and characters take up a large share of the class histogram
   ([#1971](https://github.com/jdubois/boot-ui/issues/1971)).
 - **Captured dumps tab.** Jump directly to the latest heap dump and see where to open it in a local analyzer
@@ -22,7 +32,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **MCP runtime text framing.** Selected tools mark runtime text as untrusted, moving the JSON text to the second
   block without changing `structuredContent` ([#1972](https://github.com/jdubois/boot-ui/issues/1972)).
-- **MCP server.** MCP now starts by default in local development without remote access or proxy trust.
+- **MCP server.** MCP now starts by default in local Spring Boot and Quarkus development without remote access or proxy trust.
   Set `bootui.mcp.enabled=OFF` to start it disabled.
 - **Application homepage.** The link back to your running application moved from Scorecard to Home.
 - **BootUI homepage.** The quickstart and reference sections align with the rest of the page. Copy a launch prompt

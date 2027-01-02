@@ -1,6 +1,6 @@
 # BootUI
 
-> Start one trusted Spring Boot or Quarkus web app without editing project files.
+> Start one trusted application without editing project files.
 > The CLI stays installed. BootUI is added for this launch only.
 
 ## Check before installing
@@ -9,6 +9,9 @@
   ask first. Never run untrusted code, a production configuration or an ambiguous build.
 - Identify the OS, check `java -version` and `javac -version` (JDK 17+ and compatible with the project).
   Require exactly one build system. Quarkus 4 requires JDK 21+.
+  - Unreleased: the latest release cannot launch plain Java. Only if CLI help explicitly lists it, use a
+    configured Maven exec:java main class or single-project Gradle application with a main class.
+    The isolated console leaves the agent dormant and MCP off by default. Never use bootui ci on this target.
   - Maven: Spring Boot 4.x MVC or WebFlux with `spring-boot:run` from the application module, not an aggregator.
     For Quarkus use a standalone `quarkus:dev` project with no parent POM, standard Java sources and permission
     to create a temporary symbolic link to `src`. If the Quarkus plugin needs a Maven profile, it must already
@@ -34,7 +37,7 @@ Use the installed launcher path to repeat the version and help checks. If unsupp
 
 ## Launch and verify
 
-1. Explain that `bootui run` requests Java instrumentation for runtime evidence and a local MCP server for coding
+1. Explain that on Spring Boot and Quarkus `bootui run` requests Java instrumentation and a local MCP server for coding
    tools. Respect --no-agent and --no-mcp independently or together. Do not change profiles, access policy, build
    files or IDE settings. Do not run `bootui init`. An incompatible installed starter needs an approved upgrade,
    not a second starter.

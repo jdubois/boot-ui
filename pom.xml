@@ -44,6 +44,7 @@
         <module>bootui-spring-boot-starter</module>
         <module>bootui-ui</module>
         <module>bootui-conformance</module>
+        <module>bootui-standalone</module>
         <module>bootui-cli</module>
         <module>bootui-agent-bridge</module>
         <module>bootui-agent</module>
@@ -701,6 +702,7 @@
                                             <includes>
                                                 <include>io.github.jdubois.bootui.autoconfigure.config.BootUiExposure</include>
                                                 <include>io.github.jdubois.bootui.autoconfigure.mcp.SpringMcpPanelPolicy</include>
+                                                <include>io.github.jdubois.bootui.standalone.StandaloneSettings</include>
                                                 <include>io.github.jdubois.bootui.quarkus.QuarkusExposurePolicy</include>
                                                 <include>io.github.jdubois.bootui.quarkus.mcp.QuarkusMcpPanelPolicy</include>
                                                 <include>io.github.jdubois.bootui.quarkus4.QuarkusExposurePolicy</include>

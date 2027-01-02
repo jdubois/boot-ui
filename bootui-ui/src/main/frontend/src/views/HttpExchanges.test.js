@@ -4,7 +4,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest'
 import HttpExchanges from './HttpExchanges.vue'
 import AutoRefreshToggle from './components/AutoRefreshToggle.vue'
 
-import {reactive} from 'vue'
+import {reactive, ref} from 'vue'
 
 const routeState = reactive({query: {}})
 const router = {replace: vi.fn(({query}) => Promise.resolve((routeState.query = query)))}
@@ -88,6 +88,19 @@ describe('HTTP Exchanges', () => {
     mounted.splice(0).forEach((wrapper) => wrapper.unmount())
     routeState.query = {}
     router.replace.mockClear()
+  })
+
+  it('shows servlet mappings without offering replay or a request profile on plain Java', async () => {
+    const data = report()
+    Object.assign(data.exchanges[0], {path: '/orders/*', uri: '/orders/*', query: null})
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(data)))
+    const wrapper = mountExchanges({global: {provide: {panels: ref({platform: 'standalone'})}}})
+    await flushPromises()
+    expect(wrapper.text()).toContain('Servlet mapping')
+    expect(wrapper.text()).toContain('/orders/*')
+    expect(wrapper.text()).not.toContain('X-BootUI-Request-Id')
+    expect(wrapper.find('.http-exchanges-profile-link').exists()).toBe(false)
+    expect(wrapper.find('.http-exchanges-detail-toggle').exists()).toBe(false)
   })
 
   it('renders recorded exchanges with masked details and auto-refresh controls', async () => {
@@ -347,6 +360,16 @@ describe('HTTP Exchanges', () => {
         ...overrides
       }
     }
+
+    it('explains the mapping in a plain Java route drawer without promising headers', async () => {
+      stubFetch(routesReport({routes: [route()]}))
+      const wrapper = mountExchanges({global: {provide: {panels: ref({platform: 'standalone'})}}})
+      await flushPromises()
+      expect(wrapper.get('.http-routes-source').text()).toBe('servlet mapping')
+      await wrapper.get('.http-routes-exchanges-link').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('.http-route-drawer-title').text()).not.toContain('headers')
+    })
 
     function stubFetch(routes = routesReport(), exchanges = report()) {
       const fetchMock = vi.fn((url) =>

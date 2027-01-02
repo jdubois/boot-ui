@@ -255,6 +255,10 @@ copy itself sends nothing and changes no state. It renders through the same help
 
 ![HTTP Exchanges route drawer showing retained requests beside the route rankings](../images/bootui-http-exchanges.webp)
 
+**Unreleased:** the latest release has no [plain Java Servlet filter](../setup/standalone.md#capture-jakarta-servlet-requests).
+It records only method, mapping, status and timing. Request profiles, headers, trace IDs and replay below apply
+to the framework adapters, not to the filter.
+
 The HTTP Exchanges panel records recent inbound requests: timestamp, method, path, status, duration, response size
 when `Content-Length` is present, and trace identifiers from common propagation headers. Expanding a row shows the
 request and response headers, with secret-like headers and query parameters masked unless

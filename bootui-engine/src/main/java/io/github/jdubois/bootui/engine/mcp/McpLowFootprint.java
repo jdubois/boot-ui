@@ -116,9 +116,7 @@ public final class McpLowFootprint {
         McpToolCatalog.Entry entry = McpToolCatalog.require(name, stack);
         return new McpTool(
                 name,
-                stack == McpToolCatalog.Stack.QUARKUS
-                        ? McpToolDescriptions.quarkus(name)
-                        : McpToolDescriptions.spring(name),
+                McpToolDescriptions.forStack(name, stack),
                 entry.schema(),
                 entry.panelId(),
                 entry.action(),

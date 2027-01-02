@@ -34,7 +34,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
@@ -57,7 +56,6 @@ import org.slf4j.LoggerFactory;
  */
 public final class McpDispatcher {
 
-    private static final Logger log = LoggerFactory.getLogger(McpDispatcher.class);
     /**
      * JVM-wide, so its workers keep nothing of the application that first used them; each call runs with its
      * dispatcher's {@link #applicationLoader} instead.
@@ -84,7 +82,6 @@ public final class McpDispatcher {
      */
     private final ClassLoader applicationLoader = Thread.currentThread().getContextClassLoader();
 
-    private static final System.Logger CANCELLATION_LOG = System.getLogger(McpDispatcher.class.getName());
     private static final int MAX_LOGGED_LENGTH = 200;
     private final Function<String, String> panelUnavailableReason;
 
@@ -115,7 +112,8 @@ public final class McpDispatcher {
                 maxResults,
                 maxConcurrentCalls,
                 McpProtocol.DEFAULT_EXECUTION_TIMEOUT_MILLIS,
-                (operation, failure) -> log.error("BootUI MCP failure while {}", operation, failure));
+                (operation, failure) -> LoggerFactory.getLogger(McpDispatcher.class)
+                        .error("BootUI MCP failure while {}", operation, failure));
     }
 
     /**
@@ -505,8 +503,9 @@ public final class McpDispatcher {
             return new ProtocolError(McpProtocol.METHOD_NOT_FOUND, "Unknown method: " + request.method());
         }
         boolean cancelled = inFlight.cancel(request.cancelledRequestKey());
-        if (CANCELLATION_LOG.isLoggable(System.Logger.Level.DEBUG)) {
-            CANCELLATION_LOG.log(
+        var logger = System.getLogger(McpDispatcher.class.getName());
+        if (logger.isLoggable(System.Logger.Level.DEBUG)) {
+            logger.log(
                     System.Logger.Level.DEBUG,
                     "MCP notifications/cancelled for request " + loggable(request.cancelledRequestKey())
                             + (cancelled ? " cancelled it" : " matched no single in-flight call")

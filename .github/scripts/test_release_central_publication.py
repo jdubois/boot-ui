@@ -66,6 +66,7 @@ class AssembleCentralBundleTests(unittest.TestCase):
             with self.subTest(artifact_id=artifact_id):
                 self.assertFalse([n for n in names if f"/{artifact_id}/" in n])
         self.assertIn("com/julien-dubois/bootui/bootui-agent/1.2.3/bootui-agent-1.2.3.jar", names)
+        self.assertIn("com/julien-dubois/bootui/bootui-standalone/1.2.3/bootui-standalone-1.2.3.jar.asc", names)
         self.assertIn("com/julien-dubois/bootui/bootui-quarkus-4/1.2.3/bootui-quarkus-4-1.2.3.jar", names)
         self.assertIn(
             "com/julien-dubois/bootui/bootui-quarkus-4-deployment/1.2.3/bootui-quarkus-4-deployment-1.2.3.jar",
@@ -229,7 +230,7 @@ class PublishCentralBundleTests(unittest.TestCase):
         with zipfile.ZipFile(self.bundle) as archive:
             coordinates = {name.split("/")[3] for name in archive.namelist()}
         self.assertEqual(coordinates, set(ARTIFACT_IDS))
-        self.assertEqual(len(coordinates), 9)
+        self.assertEqual(len(coordinates), 10)
         self.assertNotIn("s3cret", result.stdout + result.stderr)
 
     def test_user_managed_publication_stops_at_validated(self):
@@ -270,17 +271,21 @@ class PublishCentralBundleTests(unittest.TestCase):
                 archive.writestr(name, content)
 
     def test_partial_distributions_are_refused_before_the_upload(self):
-        self.rewrite_bundle(remove="bootui-quarkus-4-deployment")
-        result = self.publish(["PUBLISHED"])
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("all 9 signed published coordinates", result.stderr)
-        self.assertEqual(FakePortal.requests, [])
+        complete = self.bundle.read_bytes()
+        for artifact in ("bootui-quarkus-4-deployment", "bootui-standalone"):
+            with self.subTest(artifact=artifact):
+                self.bundle.write_bytes(complete)
+                self.rewrite_bundle(remove=artifact)
+                result = self.publish(["PUBLISHED"])
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("all 10 signed published coordinates", result.stderr)
+                self.assertEqual(FakePortal.requests, [])
 
     def test_parent_coordinates_are_refused_before_the_upload(self):
         self.rewrite_bundle(extra="bootui-quarkus-4-parent")
         result = self.publish(["PUBLISHED"])
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("all 9 signed published coordinates", result.stderr)
+        self.assertIn("all 10 signed published coordinates", result.stderr)
         self.assertEqual(FakePortal.requests, [])
 
     def test_compression_or_ci_size_bypass_cannot_hide_an_over_budget_upload(self):

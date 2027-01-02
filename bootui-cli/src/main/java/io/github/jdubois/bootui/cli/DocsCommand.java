@@ -143,6 +143,11 @@ final class DocsCommand implements Callable<Integer> {
                 "Quarkus setup",
                 "Quarkus 3 and Quarkus 4 setup, dev mode, and native console"));
         topics.add(new Topic(
+                "setup-standalone",
+                "setup/standalone.md",
+                "Plain Java setup",
+                "Plain Java development entry point, activation, and local discovery"));
+        topics.add(new Topic(
                 "setup-java-agent",
                 "setup/java-agent.md",
                 "Java agent setup",

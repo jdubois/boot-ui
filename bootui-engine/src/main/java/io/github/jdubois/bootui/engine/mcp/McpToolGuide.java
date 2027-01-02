@@ -41,7 +41,7 @@ public final class McpToolGuide {
             Map.entry("get_rest_client_traces", args("query", "503")),
             Map.entry("get_startup_timeline", args("limit", 10)),
             Map.entry("get_log_tail", args("query", "WARN")),
-            Map.entry("get_vulnerabilities_report", args("query", "CRITICAL")),
+            Map.entry("get_vulnerabilities_report", args("query", "org.slf4j:slf4j-api")),
             Map.entry("get_agent_status", args("query", "executors")),
             Map.entry("enable_agent_sensor", args("id", "security-sinks")),
             Map.entry("disable_agent_sensor", args("id", "security-sinks")),
@@ -50,7 +50,7 @@ public final class McpToolGuide {
             Map.entry("get_http_exchanges", args("limit", 20)),
             Map.entry("get_http_routes", args("limit", 5)),
             Map.entry("get_runtime_insights", args("query", "security")),
-            Map.entry("get_config", args("query", "server.port")),
+            Map.entry("get_config", args("query", "java.version")),
             Map.entry("get_beans", args("query", "dataSource")),
             Map.entry("get_mappings", args("query", "/api")),
             Map.entry("get_loggers", args("query", "org.hibernate.SQL")),
@@ -161,7 +161,7 @@ public final class McpToolGuide {
                     "an entry type (SQL, EXCEPTION, REST_CLIENT, ...), a severity (SLOW, WARN, ERROR), or text in the"
                             + " summary, detail, path, or method, optionally combined with namespace:<value>,"
                             + " application:<value>, run:<value>, instance:<value>, or route:<value>"),
-            Map.entry("get_agent_status", "a sensor id, such as executors, for its hooks and self-test steps"),
+            Map.entry("get_agent_status", "a sensor id, such as executors, for available hooks and self-test steps"),
             Map.entry(
                     "get_sql_traces",
                     "text in the SQL, category, call site, or error, or a request, trace, or execution id"),
@@ -173,9 +173,9 @@ public final class McpToolGuide {
             Map.entry("get_log_tail", "a level, logger, thread, or text in the message"),
             Map.entry(
                     "get_vulnerabilities_report",
-                    "group:artifact coordinates, a severity, licence value, SPDX ID or category, or an advisory id or"
-                            + " alias such as a CVE; an exact group:artifact lists all its advisories, an exact advisory"
-                            + " id or alias returns it whole"),
+                    "group:artifact coordinates, or a licence value, SPDX ID or category where available. For reports"
+                            + " with advisories, filter by severity, advisory id or alias such as a CVE; an exact"
+                            + " group:artifact lists all its advisories, an exact advisory id or alias returns it whole"),
             Map.entry(
                     "get_runtime_insights",
                     "empty (the default list), all (every observation), new, security, diff, latency, an observation"

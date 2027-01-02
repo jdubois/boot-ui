@@ -115,7 +115,7 @@ jobs:
         # does not include child modules in a Maven -pl build.
         run: >
           ./mvnw -T 1C -B -ntp
-          -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-4-integration-tests/base
+          -pl bootui-standalone,bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-4-integration-tests/base
           -am test
 
       - name: Agent forked-JVM tests
@@ -125,6 +125,25 @@ jobs:
         # forked-JVM integration tests (layout, dormancy, coexistence, leak walk) on each lane.
         # Java 17 runs them in build.yml's agent-integration-tests job.
         run: ./mvnw -B -ntp -pl bootui-agent-bridge,bootui-agent -am verify
+
+      - name: Launch the standalone console from the packaged agent
+        if: needs.changes.outputs.agent == 'true'
+        run: |
+          set -euo pipefail
+          ./mvnw -B -ntp -pl bootui-standalone -am -DskipTests install
+          if ! output="$(./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version)"; then
+            printf 'Maven help:evaluate failed for project.version:\n%s\n' "$output" >&2
+            exit 1
+          fi
+          version="$(printf '%s\n' "$output" | tail -n 1)"
+          companions="$RUNNER_TEMP/standalone-libs"
+          ./mvnw -B -ntp -pl bootui-standalone dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory="$companions"
+          cp "bootui-standalone/target/bootui-standalone-$version.jar" "$companions/"
+          javac -d "$RUNNER_TEMP/host" .github/scripts/fixtures/standalone/example/AgentHost.java
+          export BOOTUI_HOME="$RUNNER_TEMP/standalone-home" BOOTUI_NO_UPDATE_CHECK=1
+          java -Dbootui.enabled=true -Dbootui.standalone.base-package=example \
+            "-javaagent:bootui-agent/target/bootui-agent-$version.jar=standalone=$companions" \
+            -cp "$RUNNER_TEMP/host" example.AgentHost "bootui-cli/target/bootui-cli-$version-all.jar"
 
       # The park hook's measured cost (BlockingBehaviorsIT): Failsafe keeps the test's output in a file, so show it here.
       - name: Publish the park-hook benchmark

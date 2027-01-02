@@ -5,7 +5,7 @@ Usage: assemble_central_bundle.py [--unsigned] LOCAL_REPOSITORY VERSION OUTPUT_Z
 
 The release workflow installs the publication reactor and then bundles only the files each published
 module's version directory holds for that version. The coordinates are check-central-bundle.py's PUBLISHED, an
-allow-list: bootui-agent-bridge, which bootui-agent shades, and the two parent POMs are installed with the
+allow-list: bootui-agent-bridge, which bootui-agent shades, and the three parent POMs are installed with the
 reactor but never bundled, and every bundled module carries the flattened, parentless POM flatten-maven-plugin
 installed. check-central-bundle.py then checks the bundle's coordinates and POMs.
 

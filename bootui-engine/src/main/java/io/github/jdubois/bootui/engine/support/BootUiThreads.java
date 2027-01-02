@@ -21,7 +21,6 @@ public final class BootUiThreads {
     /** BootUI's own class loader: a context class loader that pins nothing a pool does not already pin. */
     public static final ClassLoader ENGINE_LOADER = BootUiThreads.class.getClassLoader();
 
-    private static final System.Logger LOG = System.getLogger(BootUiThreads.class.getName());
     private static final Method DO_PRIVILEGED = doPrivileged();
 
     private BootUiThreads() {}
@@ -48,7 +47,11 @@ public final class BootUiThreads {
             return (Thread) DO_PRIVILEGED.invoke(null, action);
         } catch (ReflectiveOperationException | RuntimeException ex) {
             // Still free of the caller's context class loader and thread-locals, not of its access control context.
-            LOG.log(System.Logger.Level.DEBUG, "BootUI created thread " + name + " outside a privileged block", ex);
+            System.getLogger(BootUiThreads.class.getName())
+                    .log(
+                            System.Logger.Level.DEBUG,
+                            "BootUI created thread " + name + " outside a privileged block",
+                            ex);
             return creation.get();
         }
     }

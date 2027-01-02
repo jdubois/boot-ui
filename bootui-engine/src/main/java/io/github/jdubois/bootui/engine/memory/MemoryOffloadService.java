@@ -32,8 +32,6 @@ import java.util.logging.Logger;
  */
 public final class MemoryOffloadService {
 
-    private static final Logger log = Logger.getLogger(MemoryOffloadService.class.getName());
-
     private static final String DISABLE_EXPLICIT_GC = "-XX:+DisableExplicitGC";
     private static final String ENABLE_EXPLICIT_GC = "-XX:-DisableExplicitGC";
 
@@ -150,7 +148,8 @@ public final class MemoryOffloadService {
             long cleared = Math.max(0L, store.offloadRetainedData());
             return new MemoryOffloadStoreDto(id, label, true, cleared, null);
         } catch (RuntimeException ex) {
-            log.log(Level.WARNING, "BootUI could not free the memory held by its " + id + " store", ex);
+            Logger.getLogger(MemoryOffloadService.class.getName())
+                    .log(Level.WARNING, "BootUI could not free the memory held by its " + id + " store", ex);
             String message = ex.getMessage();
             String failure = message == null || message.isBlank()
                     ? ex.getClass().getSimpleName()

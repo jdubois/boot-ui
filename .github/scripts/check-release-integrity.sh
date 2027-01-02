@@ -107,7 +107,7 @@ require_literal "git ls-remote --tags --refs origin 'refs/tags/v*'" \
   'documentation redeploy decision from the tags on origin'
 require_literal "if: env.CENTRAL_AUTO_PUBLISH == 'true' && env.REDEPLOY_DOCS == 'true'" \
   'documentation redeploy restricted to the newest major'
-readonly PUBLICATION_REACTOR='-pl .,bootui-engine,bootui-spring-boot-starter,bootui-ui,bootui-quarkus-parent,bootui-quarkus,bootui-quarkus-deployment,bootui-quarkus-4-parent,bootui-quarkus-4,bootui-quarkus-4-deployment,bootui-cli,bootui-agent-bridge,bootui-agent \'
+readonly PUBLICATION_REACTOR='-pl .,bootui-engine,bootui-spring-boot-starter,bootui-ui,bootui-quarkus-parent,bootui-quarkus,bootui-quarkus-deployment,bootui-quarkus-4-parent,bootui-quarkus-4,bootui-quarkus-4-deployment,bootui-cli,bootui-standalone,bootui-agent-bridge,bootui-agent \'
 require_literal "$PUBLICATION_REACTOR" 'publication-only Maven reactor'
 require_literal 'bootui-cli/${VERSION}/bootui-cli-${VERSION}-all.jar' \
   'runnable CLI uber-jar availability check'
@@ -115,7 +115,7 @@ require_literal '"bootui-agent/${VERSION}/bootui-agent-${VERSION}.jar"' \
   'Java agent availability check'
 
 # The published coordinates. Each published module carries a flattened, parentless consumer POM, and
-# neither parent POM is published. Every list of them below must say exactly this.
+# no parent POM is published. Every list of them below must say exactly this.
 readonly PUBLISHED_ARTIFACTS=(
   bootui-engine
   bootui-ui
@@ -125,6 +125,7 @@ readonly PUBLISHED_ARTIFACTS=(
   bootui-quarkus-4
   bootui-quarkus-4-deployment
   bootui-cli
+  bootui-standalone
   bootui-agent
 )
 EXPECTED_PUBLISHED="$(printf '%s\n' "${PUBLISHED_ARTIFACTS[@]}" | sort)"
@@ -222,6 +223,9 @@ readonly availability_step
 if ! grep -Fxq '            "bootui-cli/${VERSION}/bootui-cli-${VERSION}-all.jar.asc"' <<<"$availability_step"; then
   report_error 'Maven Central availability must poll the CI CLI signature before deploying documentation'
 fi
+if ! grep -Fxq '            "bootui-standalone/${VERSION}/bootui-standalone-${VERSION}.jar"' <<<"$availability_step"; then
+  report_error 'Maven Central availability must poll the plain Java standalone jar'
+fi
 if grep -Fq 'bootui-agent-bridge/' <<<"$availability_step"; then
   report_error 'bootui-agent-bridge is never published and must not be polled on Maven Central'
 fi
@@ -297,7 +301,7 @@ require_smoke_literal() {
 }
 smoke_line_of() {
   local match
-  match="$(grep -nF -- "$1" "$SMOKE_SCRIPT" | head -n 1 || true)"
+  match="$(grep -nF -- "$1" "$SMOKE_SCRIPT" | grep -vE '^[0-9]+:[[:space:]]*#' | head -n 1 || true)"
   printf '%s' "${match%%:*}"
 }
 require_smoke_literal 'readonly EXPECTED_ORIGIN="bootui-staged"' 'staged-candidate origin'
@@ -330,6 +334,22 @@ require_smoke_literal 'java -jar "$app_jar" > "$log" 2>&1 &' 'Spring consumer st
 require_smoke_literal 'if [[ "$CLI_CLASSPATH" != "com.julien-dubois.bootui:bootui-cli" ]]; then' \
   'dependency-free CLI client consumer assertion'
 require_smoke_literal 'CLI_VERSION_OUTPUT="$(java -jar "$CLI_ALL_JAR" --version)"' 'runnable CLI uber-jar smoke test'
+readonly STANDALONE_CONSUMER='consumer_mvn -q -f "$STANDALONE_SMOKE_DIR/pom.xml"'
+previous_line=0
+for literal in '<artifactId>bootui-standalone</artifactId>' \
+  'STANDALONE_CLASSPATH="$(runtime_classpath "$STANDALONE_SMOKE_DIR")"' \
+  '*) echo "::error::Unexpected plain Java runtime dependency: $dependency"; exit 1 ;;' \
+  "$STANDALONE_CONSUMER" \
+  "java -cp 'target/classes:lib/*' example.PlainJava disabled" \
+  "java -Dbootui.enabled=true -cp 'target/classes:lib/*' example.PlainJava \"\$CLI_ALL_JAR\"" \
+  'echo "Plain Java smoke test passed."'; do
+  found_line="$(smoke_line_of "$literal")"
+  if [[ -z "$found_line" || "$found_line" -le "$previous_line" ]]; then
+    report_smoke_error "external plain Java consumer must build and run disabled and enabled on Java 17; missing or out of order: $literal"
+    break
+  fi
+  previous_line="$found_line"
+done
 require_smoke_literal '-f "$AGENT_SMOKE_DIR/pom.xml"' 'external Java agent consumer invocation'
 require_smoke_literal 'if [[ "$AGENT_CLASSPATH" != "bootui-agent-${VERSION}.jar" ]]; then' \
   'Java agent consumer dependency-free assertion'
@@ -343,8 +363,8 @@ require_smoke_literal 'for platform in "$QUARKUS4_VERSION" 4.0.0; do' \
 require_smoke_literal 'AGENT_DORMANT_LINE="[BootUI agent] BootUI agent ${VERSION} attached (javaagent); dormant until BootUI claims it"' \
   'Java agent dormant startup assertion'
 readonly SMOKE_PURGE='rm -rf "$LOCAL_REPO/com/julien-dubois/bootui"'
-for consumer in 'create_spring_smoke_project "$MVC_SMOKE_DIR"' '-f "$CLI_SMOKE_DIR/pom.xml"' '-f "$QUARKUS_SMOKE_DIR/pom.xml"' \
-  '-f "$AGENT_SMOKE_DIR/pom.xml"'; do
+for consumer in 'create_spring_smoke_project "$MVC_SMOKE_DIR"' '-f "$CLI_SMOKE_DIR/pom.xml"' "$STANDALONE_CONSUMER" \
+  '-f "$QUARKUS_SMOKE_DIR/pom.xml"' '-f "$AGENT_SMOKE_DIR/pom.xml"'; do
   purge_line="$(smoke_line_of "$SMOKE_PURGE")"
   consumer_line="$(smoke_line_of "$consumer")"
   if [[ -z "$purge_line" || -z "$consumer_line" || "$purge_line" -ge "$consumer_line" ]]; then

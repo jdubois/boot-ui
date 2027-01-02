@@ -3,7 +3,7 @@ import {computed, onBeforeUnmount, ref} from 'vue'
 import {getJson} from '../api.js'
 import {formatMillis, formatNumber} from '../utils/format.js'
 import {describeLoadError} from '../utils/loadError.js'
-import {panelProps, usePanelState} from '../utils/panelState.js'
+import {panelProps, usePanelState, useStandalone} from '../utils/panelState.js'
 import {useAutoRefresh} from '../utils/useAutoRefresh.js'
 import PanelHeader from './components/PanelHeader.vue'
 import AgentSensorToggle from './components/AgentSensorToggle.vue'
@@ -13,6 +13,7 @@ import JavaAgentSetup from './components/JavaAgentSetup.vue'
 import UnavailableState from './components/UnavailableState.vue'
 
 const props = defineProps(panelProps)
+const standalone = useStandalone()
 const {manifestAvailable, manifestUnavailableReason} = usePanelState(props)
 const report = ref(null)
 const error = ref(null)
@@ -343,7 +344,11 @@ function badgeClass(flag, positiveLabel = 'Armed', negativeLabel = 'Disarmed') {
     <PanelHeader
       icon="bi-plug-fill"
       title="Java Agent"
-      subtitle="Whether the optional BootUI agent is attached, who holds its claim, and how to attach it."
+      :subtitle="
+        standalone
+          ? 'Whether the optional BootUI agent is attached and who holds its claim.'
+          : 'Whether the optional BootUI agent is attached, who holds its claim, and how to attach it.'
+      "
       :loading="loading"
       :error="error"
       :last-fetched="lastFetched"
@@ -370,7 +375,7 @@ function badgeClass(flag, positiveLabel = 'Armed', negativeLabel = 'Disarmed') {
         </div>
       </section>
 
-      <template v-if="notAttached">
+      <template v-if="notAttached && !standalone">
         <JavaAgentAbout class="mb-4" />
         <JavaAgentSetup class="mb-4" :setup="report.setup" :attached="false" />
       </template>
@@ -454,7 +459,7 @@ function badgeClass(flag, positiveLabel = 'Armed', negativeLabel = 'Disarmed') {
           </div>
         </div>
 
-        <section class="card mb-4" aria-labelledby="java-agent-opt-in-title">
+        <section v-if="!standalone" class="card mb-4" aria-labelledby="java-agent-opt-in-title">
           <div class="card-body p-4">
             <h3 id="java-agent-opt-in-title" class="h6 fw-bold mb-1">
               <i class="bi bi-toggles me-2" aria-hidden="true"></i>Runtime switches
@@ -650,7 +655,7 @@ function badgeClass(flag, positiveLabel = 'Armed', negativeLabel = 'Disarmed') {
         </div>
       </div>
 
-      <JavaAgentSetup v-if="!notAttached" :setup="report.setup" />
+      <JavaAgentSetup v-if="!notAttached && !standalone" :setup="report.setup" />
     </template>
 
     <UnavailableState v-else-if="!error" icon="bi-plug-fill" message="Java Agent status is unavailable." />

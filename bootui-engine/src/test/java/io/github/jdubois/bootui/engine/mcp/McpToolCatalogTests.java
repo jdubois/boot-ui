@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 
 class McpToolCatalogTests {
 
+    private static final Set<Stack> FRAMEWORKS = Set.of(Stack.SPRING_MVC, Stack.SPRING_WEBFLUX, Stack.QUARKUS);
+
     @Test
     void runtimeTextFlagsOnlyKnownTools() {
         assertThat(McpToolCatalog.APPLICATION_TEXT_TOOLS)
@@ -30,13 +32,51 @@ class McpToolCatalogTests {
     }
 
     @Test
-    void databaseConnectionPoolSizingIsAPassiveReadOnEveryStack() {
+    void standaloneAdvertisesOnlyTheExplicitPlainJavaTools() {
+        assertThat(McpToolCatalog.namesFor(Stack.STANDALONE))
+                .containsExactlyInAnyOrder(
+                        "architecture_scan",
+                        "get_architecture_report",
+                        "get_architecture_rule_violations",
+                        "memory_scan",
+                        "get_memory_report",
+                        "get_memory_rule_violations",
+                        "get_overview",
+                        "get_config",
+                        "get_vulnerabilities_report",
+                        "get_agent_status",
+                        "get_live_memory",
+                        "get_http_exchanges",
+                        "get_http_routes",
+                        "get_low_footprint",
+                        "enable_low_footprint",
+                        "disable_low_footprint",
+                        "get_jvm_tuning",
+                        "get_jvm_tuning_advisor",
+                        "get_startup_check",
+                        "get_heap_dump_report",
+                        "analyze_heap_dump",
+                        "get_threads",
+                        "capture_thread_snapshot",
+                        "get_thread_snapshots",
+                        "get_thread_analysis",
+                        "get_thread_detail",
+                        "clear_thread_snapshots",
+                        "start_thread_observation",
+                        "get_thread_observation",
+                        "cancel_thread_observation");
+        assertThat(McpToolCatalog.entriesFor(Stack.STANDALONE))
+                .allSatisfy(entry -> assertThat(entry.stacks()).containsAll(FRAMEWORKS));
+    }
+
+    @Test
+    void databaseConnectionPoolSizingIsAPassiveReadOnEveryFrameworkStack() {
         McpToolCatalog.Entry entry =
                 McpToolCatalog.byName("get_database_connection_pool_sizing").orElseThrow();
         assertThat(entry.schema()).isEqualTo(McpToolSchema.NONE);
         assertThat(entry.action()).isFalse();
         assertThat(entry.panelId()).isEqualTo(BootUiPanels.DATABASE_CONNECTION_POOLS);
-        assertThat(entry.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(entry.stacks()).isEqualTo(FRAMEWORKS);
         assertThat(McpLowFootprint.affected("get_database_connection_pool_sizing"))
                 .isTrue();
         assertThat(CliCommandPaths.command("get_database_connection_pool_sizing", Map.of()))
@@ -71,7 +111,7 @@ class McpToolCatalogTests {
     }
 
     @Test
-    void hibernateStatisticsAndWebSocketsArePassiveReadsOnEveryStackOnAnExistingSchema() {
+    void hibernateStatisticsAndWebSocketsArePassiveReadsOnEveryFrameworkStackOnAnExistingSchema() {
         // The published CLI binds options by schema name, so both reuse NONE and older CLIs keep working.
         assertThat(McpToolCatalog.byName("get_hibernate_statistics").orElseThrow())
                 .isEqualTo(new McpToolCatalog.Entry(
@@ -79,14 +119,14 @@ class McpToolCatalogTests {
                         McpToolSchema.NONE,
                         BootUiPanels.HIBERNATE_STATISTICS,
                         false,
-                        Set.of(Stack.values())));
+                        FRAMEWORKS));
         assertThat(McpToolCatalog.byName("get_websockets").orElseThrow())
                 .isEqualTo(new McpToolCatalog.Entry(
-                        "get_websockets", McpToolSchema.NONE, BootUiPanels.WEBSOCKETS, false, Set.of(Stack.values())));
+                        "get_websockets", McpToolSchema.NONE, BootUiPanels.WEBSOCKETS, false, FRAMEWORKS));
     }
 
     @Test
-    void sideEffectsIsAReadOnTheExistingQueryLimitSchemaOnEveryStackWithACompactDefault() {
+    void sideEffectsIsAReadOnTheExistingQueryLimitSchemaOnEveryFrameworkStackWithACompactDefault() {
         McpToolCatalog.Entry sideEffects =
                 McpToolCatalog.byName("get_side_effects").orElseThrow();
 
@@ -94,6 +134,7 @@ class McpToolCatalogTests {
         assertThat(sideEffects.schema()).isEqualTo(McpToolSchema.QUERY_LIMIT);
         assertThat(sideEffects.action()).isFalse();
         assertThat(sideEffects.panelId()).isEqualTo(BootUiPanels.SIDE_EFFECTS);
+        assertThat(sideEffects.stacks()).isEqualTo(FRAMEWORKS);
         assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).contains("get_side_effects");
         assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).contains("get_side_effects");
         assertThat(McpToolCatalog.defaultLimit("get_side_effects"))
@@ -135,7 +176,7 @@ class McpToolCatalogTests {
     }
 
     @Test
-    void codeInventoryIsAReadOnTheExistingQueryLimitSchemaOnEveryStackWithACompactDefault() {
+    void codeInventoryIsAReadOnTheExistingQueryLimitSchemaOnEveryFrameworkStackWithACompactDefault() {
         McpToolCatalog.Entry inventory =
                 McpToolCatalog.byName("get_code_inventory").orElseThrow();
 
@@ -143,12 +184,12 @@ class McpToolCatalogTests {
         assertThat(inventory.schema()).isEqualTo(McpToolSchema.QUERY_LIMIT);
         assertThat(inventory.action()).isFalse();
         assertThat(inventory.panelId()).isEqualTo(BootUiPanels.CODE_INVENTORY);
-        assertThat(inventory.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(inventory.stacks()).isEqualTo(FRAMEWORKS);
         assertThat(McpToolCatalog.defaultLimit("get_code_inventory")).isEqualTo(25);
     }
 
     @Test
-    void codePathsIsAReadOnTheExistingQueryLimitSchemaOnEveryStackWithACompactDefault() {
+    void codePathsIsAReadOnTheExistingQueryLimitSchemaOnEveryFrameworkStackWithACompactDefault() {
         McpToolCatalog.Entry codePaths = McpToolCatalog.byName("get_code_paths").orElseThrow();
         McpToolCatalog.Entry compare =
                 McpToolCatalog.byName("compare_code_paths").orElseThrow();
@@ -161,38 +202,38 @@ class McpToolCatalogTests {
         assertThat(codePaths.schema()).isEqualTo(McpToolSchema.QUERY_LIMIT);
         assertThat(codePaths.action()).isFalse();
         assertThat(codePaths.panelId()).isEqualTo(BootUiPanels.CODE_PATHS);
-        assertThat(codePaths.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(codePaths.stacks()).isEqualTo(FRAMEWORKS);
         assertThat(McpToolCatalog.defaultLimit("get_code_paths")).isEqualTo(10);
 
         assertThat(compare.schema()).isEqualTo(McpToolSchema.QUERY_LIMIT);
         assertThat(compare.action()).isFalse();
         assertThat(compare.panelId()).isEqualTo(BootUiPanels.CODE_PATHS);
-        assertThat(compare.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(compare.stacks()).isEqualTo(FRAMEWORKS);
         assertThat(McpToolCatalog.defaultLimit("compare_code_paths")).isEqualTo(10);
         assertThat(CliCommandPaths.command("compare_code_paths", Map.of())).isEqualTo("bootui code compare");
 
         assertThat(pin.schema()).isEqualTo(McpToolSchema.NONE);
         assertThat(pin.action()).isTrue();
         assertThat(pin.panelId()).isEqualTo(BootUiPanels.CODE_PATHS);
-        assertThat(pin.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(pin.stacks()).isEqualTo(FRAMEWORKS);
         assertThat(CliCommandPaths.command("pin_code_paths_baseline", Map.of())).isEqualTo("bootui code baseline pin");
 
         assertThat(clear.schema()).isEqualTo(McpToolSchema.NONE);
         assertThat(clear.action()).isTrue();
         assertThat(clear.panelId()).isEqualTo(BootUiPanels.CODE_PATHS);
-        assertThat(clear.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(clear.stacks()).isEqualTo(FRAMEWORKS);
         assertThat(CliCommandPaths.command("clear_code_paths_baseline", Map.of()))
                 .isEqualTo("bootui code baseline clear");
     }
 
     @Test
-    void resourceProfileReadAndBoundedControlsShareRuntimeInsightsOnEveryStack() {
+    void resourceProfileReadAndBoundedControlsShareRuntimeInsightsOnEveryFrameworkStack() {
         McpToolCatalog.Entry status =
                 McpToolCatalog.byName("get_resource_profile").orElseThrow();
         assertThat(status.schema()).isEqualTo(McpToolSchema.QUERY);
         assertThat(status.action()).isFalse();
         assertThat(status.panelId()).isEqualTo(BootUiPanels.RUNTIME_INSIGHTS);
-        assertThat(status.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(status.stacks()).isEqualTo(FRAMEWORKS);
         assertThat(CliCommandPaths.command("get_resource_profile", Map.of()))
                 .isEqualTo("bootui resource-profile status");
 
@@ -205,12 +246,12 @@ class McpToolCatalogTests {
             assertThat(entry.schema()).as(action).isEqualTo(McpToolSchema.NONE);
             assertThat(entry.action()).as(action).isTrue();
             assertThat(entry.panelId()).as(action).isEqualTo(BootUiPanels.RUNTIME_INSIGHTS);
-            assertThat(entry.stacks()).as(action).containsExactlyInAnyOrder(Stack.values());
+            assertThat(entry.stacks()).as(action).isEqualTo(FRAMEWORKS);
         }
     }
 
     @Test
-    void methodProbesAreACodePathsActionAndReadOnTheExistingIdSchemaOnEveryStack() {
+    void methodProbesAreACodePathsActionAndReadOnTheExistingIdSchemaOnEveryFrameworkStack() {
         McpToolCatalog.Entry start = McpToolCatalog.byName("start_method_probe").orElseThrow();
         McpToolCatalog.Entry read = McpToolCatalog.byName("get_method_probe").orElseThrow();
 
@@ -218,26 +259,26 @@ class McpToolCatalogTests {
         assertThat(start.schema()).isEqualTo(McpToolSchema.ID);
         assertThat(start.action()).isTrue();
         assertThat(start.panelId()).isEqualTo(BootUiPanels.CODE_PATHS);
-        assertThat(start.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(start.stacks()).isEqualTo(FRAMEWORKS);
         assertThat(read.schema()).isEqualTo(McpToolSchema.ID);
         assertThat(read.action()).isFalse();
         assertThat(read.panelId()).isEqualTo(BootUiPanels.CODE_PATHS);
-        assertThat(read.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(read.stacks()).isEqualTo(FRAMEWORKS);
     }
 
     @Test
-    void agentSensorSwitchesAreJavaAgentActionsOnEveryStack() {
+    void agentSensorSwitchesAreJavaAgentActionsOnEveryFrameworkStack() {
         for (String name : List.of("enable_agent_sensor", "disable_agent_sensor")) {
             McpToolCatalog.Entry entry = McpToolCatalog.byName(name).orElseThrow();
             assertThat(entry.schema()).isEqualTo(McpToolSchema.ID);
             assertThat(entry.action()).isTrue();
             assertThat(entry.panelId()).isEqualTo(BootUiPanels.JAVA_AGENT);
-            assertThat(entry.stacks()).containsExactlyInAnyOrder(Stack.values());
+            assertThat(entry.stacks()).isEqualTo(FRAMEWORKS);
         }
     }
 
     @Test
-    void requestProfileIsAnActivityReadOnTheExistingIdSchemaOnEveryStack() {
+    void requestProfileIsAnActivityReadOnTheExistingIdSchemaOnEveryFrameworkStack() {
         McpToolCatalog.Entry profile =
                 McpToolCatalog.byName("get_request_profile").orElseThrow();
         McpToolCatalog.Entry activity =
@@ -247,11 +288,11 @@ class McpToolCatalogTests {
         assertThat(profile.schema()).isEqualTo(McpToolSchema.ID);
         assertThat(profile.action()).isFalse();
         assertThat(profile.panelId()).isEqualTo(BootUiPanels.ACTIVITY);
-        assertThat(profile.stacks()).isEqualTo(activity.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(profile.stacks()).isEqualTo(activity.stacks()).isEqualTo(FRAMEWORKS);
     }
 
     @Test
-    void httpRouteRankingsAreAReadOnTheExistingLimitSchemaOnEveryStack() {
+    void httpRouteRankingsAreAReadOnTheExistingLimitSchemaOnEveryFrameworkStack() {
         McpToolCatalog.Entry routes = McpToolCatalog.byName("get_http_routes").orElseThrow();
         McpToolCatalog.Entry exchanges =
                 McpToolCatalog.byName("get_http_exchanges").orElseThrow();
@@ -264,8 +305,8 @@ class McpToolCatalogTests {
     }
 
     @Test
-    void mysqlCachedReadAndActionShareThePanelOnEveryStack() {
-        for (Stack stack : Stack.values()) {
+    void mysqlCachedReadAndActionShareThePanelOnEveryFrameworkStack() {
+        for (Stack stack : FRAMEWORKS) {
             var read = McpToolCatalog.require("get_mysql_report", stack);
             var action = McpToolCatalog.require("mysql_read", stack);
             assertThat(read.panelId()).isEqualTo(BootUiPanels.MYSQL);
@@ -278,8 +319,8 @@ class McpToolCatalogTests {
     }
 
     @Test
-    void oracleCachedReadAndActionShareThePanelOnEveryStack() {
-        for (Stack stack : Stack.values()) {
+    void oracleCachedReadAndActionShareThePanelOnEveryFrameworkStack() {
+        for (Stack stack : FRAMEWORKS) {
             var read = McpToolCatalog.require("get_oracle_report", stack);
             var action = McpToolCatalog.require("oracle_read", stack);
             assertThat(read.panelId()).isEqualTo(BootUiPanels.ORACLE);

@@ -2,7 +2,7 @@ package io.github.jdubois.bootui.engine.mcp;
 
 import java.util.List;
 
-/** Shared agent guidance for the Spring and Quarkus MCP adapters. */
+/** Agent guidance for the diagnostics available on each runtime. */
 public final class McpGuidance {
 
     private McpGuidance() {}
@@ -14,6 +14,14 @@ public final class McpGuidance {
     }
 
     public static String instructions(String framework) {
+        if ("Plain Java".equals(framework)) {
+            return "Use tools/list to check which Plain Java diagnostics are available. Start with get_overview and "
+                    + "the smallest relevant read. Check lowFootprint before interpreting retained evidence. "
+                    + "Configuration and dependency inventory are read-only. Agent status is not evidence of a claim. "
+                    + "Ask before scans, captures and other actions: memory_scan and analyze_heap_dump can force GC, "
+                    + "and enable_low_footprint clears retained data. Do not disclose sensitive values. "
+                    + "Use assess_application for a review; an assessment is not permission to execute fixes.";
+        }
         return "BootUI exposes a running " + framework
                 + " application for local diagnosis. For an investigation, load the bootui skill when your client "
                 + "has it, and when your client offers the BootUI agents (bootui-operator, bootui-performance, "
@@ -63,6 +71,7 @@ public final class McpGuidance {
     }
 
     public static List<McpPrompt> prompts(String framework) {
+        if ("Plain Java".equals(framework)) return standalonePrompts();
         return List.of(
                 new McpPrompt(
                         "diagnose_runtime_issue",
@@ -203,6 +212,38 @@ public final class McpGuidance {
                                         + " review; without it, the assessment states a general application-health"
                                         + " goal.",
                                 "The user's goal"))));
+    }
+
+    private static List<McpPrompt> standalonePrompts() {
+        var route = new McpPrompt.Argument("route", "The entry point, task or test involved.", "Entry point or task");
+        return List.of(
+                new McpPrompt(
+                        "diagnose_runtime_issue",
+                        "Investigate a JVM symptom in a plain Java process.",
+                        "Check tools/list and get_overview. Use get_live_memory or a filtered get_threads read for the "
+                                + "reported symptom. Separate direct observations from hypotheses and suggest a verification step.",
+                        List.of(
+                                new McpPrompt.Argument("symptom", "What the user observed.", "Reported symptom"),
+                                route)),
+                new McpPrompt(
+                        "verify_after_change",
+                        "Compare available JVM evidence after a change.",
+                        "Check tools/list and the run identity in get_overview. Compare the same workload and readings "
+                                + "before and after the change. Missing evidence is not a pass. Do not edit code.",
+                        List.of(new McpPrompt.Argument("change", "What changed.", "Change to verify"), route)),
+                new McpPrompt(
+                        "review_application",
+                        "Review plain Java configuration and architecture.",
+                        "Check tools/list. Use narrow get_config queries and the cached get_architecture_report when "
+                                + "available. Verify findings against source and ask before running scans.",
+                        List.of(new McpPrompt.Argument("focus", "Area to review.", "Review focus"))),
+                new McpPrompt(
+                        "assess_application",
+                        "Assess a plain Java process and propose a plan.",
+                        "Check tools/list and get_overview. Review available cached reports and JVM evidence. "
+                                + "Report coverage gaps, prioritize findings and propose changes with verification steps. "
+                                + "Wait for approval before taking actions or editing files.",
+                        List.of(new McpPrompt.Argument("goal", "Goal of this assessment.", "Assessment goal"))));
     }
 
     private static String assessmentWorkflow(String framework) {

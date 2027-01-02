@@ -67,4 +67,11 @@ final class ArchitectureRuleRegistry {
     static List<ArchitectureRule> activeRules() {
         return ACTIVE_RULES;
     }
+
+    static List<ArchitectureRule> activeRules(ArchitecturePlatform platform) {
+        if (platform != ArchitecturePlatform.STANDALONE) return ACTIVE_RULES;
+        return ACTIVE_RULES.stream()
+                .filter(rule -> rule.definition().standalone().isPresent())
+                .toList();
+    }
 }

@@ -160,11 +160,12 @@ class InventoryDefinitionsTests {
     }
 
     @Test
-    void quarkus4RuntimeClassesAreNotRecordedButAdjacentApplicationClassesAre() throws Exception {
+    void adapterRuntimeClassesAreNotRecordedButAdjacentApplicationClassesAre() throws Exception {
         ApplicationMethodsSensor.ClassLoadRecorder recorder = new ApplicationMethodsSensor.ClassLoadRecorder();
         ProtectionDomain domain = new ProtectionDomain(
                 new CodeSource(Path.of("quarkus4-boundaries.jar").toUri().toURL(), (Certificate[]) null), null);
         String[] names = {
+            "io.github.jdubois.bootui.standalone.BootUi",
             "io.github.jdubois.bootui.quarkus4.RuntimeHook",
             "io.github.jdubois.bootui.quarkus4sample.Application",
             "io.github.jdubois.bootui.quarkus4fixture.Application"
@@ -177,7 +178,8 @@ class InventoryDefinitionsTests {
             assertThat(source).containsEntry("loaded", 2L);
             long generation = CodeInventory.currentGeneration();
             assertThat(CodeInventory.classLoads((Integer) source.get("id"), names))
-                    .containsExactly(CodeInventory.NOT_SEEN, 0L, generation, 1L, generation, 1L);
+                    .containsExactly(
+                            CodeInventory.NOT_SEEN, 0L, CodeInventory.NOT_SEEN, 0L, generation, 1L, generation, 1L);
         });
     }
 

@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.engine.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.util.List;
 import java.util.Set;
@@ -10,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class McpToolDescriptionsTests {
 
     @Test
-    void lowFootprintControlsAndAffectedReadsExplainApprovalAndPartialEvidenceOnEveryStack() {
+    void lowFootprintControlsAndAffectedReadsExplainApprovalAndPartialEvidenceOnEveryFrameworkStack() {
         for (Function<String, String> provider :
                 List.<Function<String, String>>of(McpToolDescriptions::spring, McpToolDescriptions::quarkus)) {
             assertThat(provider.apply("get_low_footprint")).contains("without changing recording", "Java agent");
@@ -43,7 +44,7 @@ class McpToolDescriptionsTests {
     }
 
     @Test
-    void agentStatusWarnsAboutSharedTasksAfterExecutorOverflowOnEveryStack() {
+    void agentStatusWarnsAboutSharedTasksAfterExecutorOverflowOnEveryFrameworkStack() {
         for (Function<String, String> provider :
                 List.<Function<String, String>>of(McpToolDescriptions::spring, McpToolDescriptions::quarkus)) {
             assertThat(provider.apply("get_agent_status"))
@@ -98,7 +99,7 @@ class McpToolDescriptionsTests {
     }
 
     @Test
-    void startupCheckSaysItReturnsDerivedValuesAndChangesNothingOnEveryStack() {
+    void startupCheckSaysItReturnsDerivedValuesAndChangesNothingOnEveryFrameworkStack() {
         for (Function<String, String> descriptions :
                 List.<Function<String, String>>of(McpToolDescriptions::spring, McpToolDescriptions::quarkus)) {
             assertThat(descriptions.apply("get_startup_check"))
@@ -115,7 +116,7 @@ class McpToolDescriptionsTests {
     }
 
     @Test
-    void agentSensorActionsExplainEvidenceCostAndApprovalOnEveryStack() {
+    void agentSensorActionsExplainEvidenceCostAndApprovalOnEveryFrameworkStack() {
         for (Function<String, String> descriptions :
                 List.<Function<String, String>>of(McpToolDescriptions::spring, McpToolDescriptions::quarkus)) {
             for (String tool : List.of("enable_agent_sensor", "disable_agent_sensor")) {
@@ -269,6 +270,42 @@ class McpToolDescriptionsTests {
     @Test
     void everyQuarkusToolHasAgentOrientedGuidance() {
         assertDescriptions(McpToolCatalog.namesFor(McpToolCatalog.Stack.QUARKUS), McpToolDescriptions::quarkus);
+    }
+
+    @Test
+    void standaloneOnlyDescribesAndRecommendsAvailableTools() {
+        Set<String> names = McpToolCatalog.namesFor(McpToolCatalog.Stack.STANDALONE);
+        assertDescriptions(names, McpToolDescriptions::standalone);
+        for (String name : names) {
+            String description = McpToolDescriptions.standalone(name);
+            assertThat(description).as(name).doesNotContain("Spring", "Quarkus", "Actuator", "setup snippets");
+            for (String reference : description.split("[^a-z0-9_]+")) {
+                if (McpToolCatalog.byName(reference).isPresent()) {
+                    assertThat(names).as("tool referenced by %s", name).contains(reference);
+                }
+            }
+        }
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> McpToolDescriptions.standalone("vulnerabilities_scan"))
+                .withMessageContaining("STANDALONE");
+    }
+
+    @Test
+    void standaloneDistinguishesLocalReadsFromActiveWork() {
+        assertThat(McpToolDescriptions.standalone("get_vulnerabilities_report"))
+                .contains("local dependency inventory", "without contacting", "do not mean")
+                .doesNotContain("runtimeReach", "advisories");
+        assertThat(McpToolDescriptions.standalone("get_agent_status"))
+                .contains("never claims, installs, or changes the agent");
+        assertThat(McpToolDescriptions.standalone("get_config")).contains("system properties", "masked");
+        assertThat(McpToolDescriptions.standalone("get_overview")).contains("Plain Java");
+        assertThat(McpToolDescriptions.standalone("get_startup_check"))
+                .contains("derived values only", "changes nothing");
+        assertThat(McpToolDescriptions.standalone("enable_low_footprint")).contains("irreversibly", "approval", "GC");
+        assertThat(McpToolDescriptions.standalone("memory_scan")).contains("full GC", "compact summary");
+        assertThat(McpToolDescriptions.standalone("get_architecture_report"))
+                .contains("violationDetails.scanId", "get_architecture_rule_violations", "sampleLocations");
+        assertThat(McpToolDescriptions.standalone("get_thread_analysis")).contains("lowFootprint", "get_thread_detail");
     }
 
     @Test

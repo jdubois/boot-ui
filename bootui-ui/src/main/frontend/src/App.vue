@@ -372,6 +372,14 @@ const activeRoute = computed(() => routes.find((r) => r.name === route.name))
 const activePanel = computed(() => (route.name ? panelLookup.value.get(route.name) : null))
 const activePanelDisabled = computed(() => activePanel.value?.enabled === false)
 const activePanelUnavailable = computed(() => activePanelDisabled.value || activePanel.value?.available === false)
+// Standalone has no backing routes for unavailable panels. Wait for the manifest even on a direct link,
+// but preserve the setup views that framework adapters render below their availability banners.
+const mountPanel = computed(() => {
+  if (!route.name || route.meta.uiOnly) return true
+  // Scorecard renders its header immediately and already defers advisor reads until availability is known.
+  if (!panels.value) return route.name === 'overview'
+  return panels.value.platform !== 'standalone' || (!!activePanel.value && !activePanelUnavailable.value)
+})
 const activePanelUnavailableTitle = computed(() => (activePanelDisabled.value ? 'Panel disabled' : 'Panel unavailable'))
 const activePanelUnavailableReason = computed(() => {
   if (activePanelDisabled.value) {
@@ -1062,7 +1070,13 @@ function onGlobalKeydown(e) {
           <router-view v-slot="{Component}">
             <transition mode="out-in" name="page-slide">
               <keep-alive include="Home,Overview">
-                <component :is="Component" :key="panelComponentKey" :panel="activePanel" class="page-panel" />
+                <component
+                  v-if="mountPanel"
+                  :is="Component"
+                  :key="panelComponentKey"
+                  :panel="activePanel"
+                  class="page-panel"
+                />
               </keep-alive>
             </transition>
           </router-view>

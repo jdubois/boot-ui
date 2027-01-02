@@ -7,6 +7,7 @@
   "scripts": {
     "test": "playwright test",
     "test:custom-path": "playwright test --config=playwright.custom-path.config.js",
+    "test:standalone": "playwright test --config=playwright.standalone.config.js",
     "test:webflux": "playwright test --config=playwright.webflux.config.js",
     "test:agent": "playwright test --config=playwright.agent.config.js",
     "test:agent:opentelemetry-first": "playwright test --config=playwright.agent-opentelemetry-first.config.js",

@@ -1,5 +1,6 @@
 package io.github.jdubois.bootui.cli;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -18,8 +19,9 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
 final class MavenRun {
-    private static final String LIST = "org.apache.maven.plugins:maven-dependency-plugin:3.11.0:list";
-    private static final String MODEL = "org.apache.maven.plugins:maven-help-plugin:3.6.0:effective-pom";
+    private static final String DEPENDENCY = "org.apache.maven.plugins:maven-dependency-plugin:3.11.0:";
+    private static final String HELP = "org.apache.maven.plugins:maven-help-plugin:3.6.0:";
+    private static final String MODEL = HELP + "effective-pom";
     private static final String EXTRA = "spring-boot.run.additional-classpath-elements";
     private static final String AGENTS = "spring-boot.run.agents";
     private static final Set<String> FILTERS = Set.of(
@@ -51,7 +53,7 @@ final class MavenRun {
     static List<String> prepare(RunCommand.Launch launch) throws IOException, InterruptedException {
         Path model = launch.work.resolve("effective.xml");
         Path listing = launch.work.resolve("app.txt");
-        stageConfig(launch.mavenBase, launch.project, launch.work);
+        boolean execOverrides = stageConfig(launch.mavenBase, launch.project, launch.work);
         // Even read-only Maven 4 goals generate a consumer POM in target/. Run Quarkus discovery
         // against the unmodified model in the same private build directory as quarkus:dev.
         boolean staged = QuarkusMavenRun.stageIfApplicable(launch);
@@ -78,6 +80,13 @@ final class MavenRun {
         if (app.quarkus()) {
             return QuarkusMavenRun.prepare(launch, host);
         }
+        if (app.plain() != null) {
+            if (execOverrides) {
+                throw new IOException("Cannot reproduce exec:java or BootUI settings from Maven-only configuration. "
+                        + "Use BOOTUI_* environment variables for the separate application JVM.");
+            }
+            return preparePlain(launch, host, app);
+        }
         for (String path : app.agents().split(",")) {
             if (!path.isBlank()) {
                 checkAgent(launch.project.resolve(path.trim()));
@@ -85,13 +94,12 @@ final class MavenRun {
         }
         String boot = host.springVersion();
         String version = host.bootUiVersion(BootUiCli.version());
-        Path pom = launch.work.resolve("pom.xml");
         RunClasspath.Selection selected = new RunClasspath.Selection(List.of(), null);
         if (host.starter() == null || launch.agent) {
-            Files.writeString(pom, resolverPom(boot, version, app, host.starter() == null, launch.agent));
-            Path dependencies = launch.work.resolve("bootui.txt");
-            launch.resolve(listing(dependencies, "-f", pom.toString(), "-DincludeScope=runtime"));
-            RunClasspath resolved = RunClasspath.read(dependencies);
+            String starter =
+                    host.starter() == null ? dependency(RunClasspath.GROUP, RunClasspath.STARTER, version) : "";
+            String resolver = resolverPom(app, springManagement(app, boot), starter, version, launch.agent);
+            RunClasspath resolved = resolveBootUi(launch, resolver);
             resolved.requireNotExcluded(app.excluded(), true);
             selected = host.select(resolved, version, launch.agent);
         }
@@ -107,11 +115,51 @@ final class MavenRun {
         return args;
     }
 
-    static void stageConfig(Path base, Path project, Path work) throws IOException {
+    private static List<String> preparePlain(RunCommand.Launch launch, RunClasspath host, Model app)
+            throws IOException, InterruptedException {
+        // exec:java would run inside Maven. Only ask the build for the application's classes and runtime paths.
+        Plain plain = app.plain();
+        Path runtime = launch.work.resolve("runtime.txt");
+        Path javaHome = launch.work.resolve("java-home.txt");
+        launch.resolve(List.of(
+                "-B",
+                "-ntp",
+                "-N",
+                "compile",
+                HELP + "evaluate",
+                "-Dexpression=java.home",
+                "-Doutput=" + javaHome,
+                DEPENDENCY + "build-classpath",
+                "-DincludeScope=runtime",
+                "-DoutputEncoding=UTF-8",
+                "-Dmdep.outputFile=" + runtime));
+        RunClasspath resolved = resolveBootUi(launch, plainResolverPom(app, BootUiCli.version(), launch.agent));
+        Path agent = PlainJavaRun.prepare(launch, host, resolved, plain.mainClass());
+        List<String> args =
+                plain.arguments(launch.marker, Files.readString(runtime).strip(), agent);
+        launch.directJava(Path.of(Files.readString(javaHome).strip()));
+        return args;
+    }
+
+    private static RunClasspath resolveBootUi(RunCommand.Launch launch, String resolver)
+            throws IOException, InterruptedException {
+        Path pom = Files.writeString(launch.work.resolve("pom.xml"), resolver);
+        Path dependencies = launch.work.resolve("bootui.txt");
+        launch.resolve(listing(dependencies, "-f", pom.toString(), "-DincludeScope=runtime"));
+        return RunClasspath.read(dependencies);
+    }
+
+    static boolean stageConfig(Path base, Path project, Path work) throws IOException {
         // Maven 4 locates .mvn from -f, independently of MAVEN_BASEDIR. Give the temporary POM a
         // private root, not a writable link to the project's wrapper, build caches or other files.
         Path source = base.resolve(".mvn");
         Path target = Files.createDirectory(work.resolve(".mvn"));
+        boolean execOverrides =
+                List.of("MAVEN_ARGS", "MAVEN_OPTS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS").stream()
+                        .anyMatch(name -> System.getenv().getOrDefault(name, "").contains("-Dexec."));
+        for (String name : List.of("MAVEN_ARGS", "MAVEN_OPTS")) {
+            execOverrides |= System.getenv().getOrDefault(name, "").contains("-Dbootui.");
+        }
         for (String name : List.of(
                 "maven.config", "jvm.config", "maven-user.properties", "maven-system.properties", "maven.properties")) {
             Path file = source.resolve(name);
@@ -129,6 +177,9 @@ final class MavenRun {
             }
             // These paths must keep referring to the original checkout, not the alternate POM's directory.
             boolean properties = name.endsWith(".properties");
+            execOverrides |= options.contains("-Dexec.")
+                    || options.contains("-Dbootui.")
+                    || properties && (options.contains("exec.") || options.contains("bootui."));
             String staged = name.equals("jvm.config")
                     ? options.replace("${MAVEN_PROJECTBASEDIR}", base.toString())
                             .replace("$MAVEN_PROJECTBASEDIR", base.toString())
@@ -142,6 +193,7 @@ final class MavenRun {
                 Files.copy(file, target.resolve(name));
             }
         }
+        return execOverrides;
     }
 
     private static String configPath(Path path, boolean properties) {
@@ -177,7 +229,10 @@ final class MavenRun {
         List<String> args = new ArrayList<>(List.of("-B", "-ntp", "-N"));
         args.addAll(List.of(arguments));
         args.addAll(List.of(
-                LIST, "-DoutputFile=" + output, "-DoutputAbsoluteArtifactFilename=true", "-DoutputEncoding=UTF-8"));
+                DEPENDENCY + "list",
+                "-DoutputFile=" + output,
+                "-DoutputAbsoluteArtifactFilename=true",
+                "-DoutputEncoding=UTF-8"));
         return args;
     }
 
@@ -203,7 +258,35 @@ final class MavenRun {
             String repositories,
             String profiles,
             Set<String> excluded,
-            boolean quarkus) {}
+            boolean quarkus,
+            Plain plain) {}
+
+    record Plain(String mainClass, List<String> applicationArgs, Path output) {
+        List<String> arguments(Path marker, String runtime, Path agent) throws IOException {
+            if (!Files.isDirectory(output)
+                    || output.toString().contains(File.pathSeparator)
+                    || marker.toString().contains(File.pathSeparator)) {
+                throw new IOException("Cannot use the Maven build output or launch directory on the Java classpath.");
+            }
+            List<String> entries = new ArrayList<>();
+            entries.add(marker.toString());
+            entries.add(output.toString());
+            if (!runtime.isEmpty()) {
+                for (String entry : runtime.split(Pattern.quote(File.pathSeparator), -1)) {
+                    Path path = Path.of(entry);
+                    if (!path.isAbsolute() || !Files.isRegularFile(path)) {
+                        throw new IOException("Invalid Maven runtime classpath. Check dependency:build-classpath.");
+                    }
+                    entries.add(entry);
+                }
+            }
+            List<String> args = new ArrayList<>();
+            if (agent != null) args.add("-javaagent:" + agent);
+            args.addAll(List.of("-cp", String.join(File.pathSeparator, entries), PlainJavaRun.MAIN_CLASS));
+            args.addAll(applicationArgs);
+            return args;
+        }
+    }
 
     // Only copy resolved managed versions. Never use the application's build, profiles or plugins in the resolver.
     static XMLInputFactory xmlInputFactory() {
@@ -241,9 +324,15 @@ final class MavenRun {
         Map<String, String> fields = new HashMap<>();
         String extra = "";
         String agents = "";
-        boolean found = false;
+        boolean spring = false;
         boolean quarkus = false;
         boolean bootPlugin = false;
+        String pluginGroup = "";
+        boolean execPlugin = false;
+        Exec exec = new Exec();
+        boolean framework = false;
+        String packaging = "jar";
+        String output = "";
         while (xml.hasNext()) {
             int event = xml.next();
             if (event == XMLStreamConstants.START_ELEMENT) {
@@ -251,6 +340,9 @@ final class MavenRun {
                 text.setLength(0);
                 if (path.equals(managed)) {
                     fields.clear();
+                }
+                if (execPlugin && xml.getAttributeCount() != 0) {
+                    exec.unsupported = true;
                 }
                 if (isRepository(path)) {
                     repositories.append('<').append(xml.getLocalName()).append('>');
@@ -325,13 +417,34 @@ final class MavenRun {
                                 "A BootUI agent or starter is already configured outside the dependency graph. Remove that launch option first.");
                     }
                 }
-                if (path.equals(plugin + "/artifactId") && value.equals("spring-boot-maven-plugin")) {
+                framework |= frameworkDeclaration(path, value);
+                if (path.equals("/project/build/outputDirectory")) {
+                    output = value;
+                } else if (path.equals("/project/packaging")) {
+                    packaging = value;
+                } else if (path.equals("/project/properties/exec.mainClass")) {
+                    exec.mainProperty = value;
+                } else if (path.startsWith("/project/properties/exec.")) {
+                    exec.unsupported = true;
+                } else if (path.equals(plugin + "/groupId")) {
+                    pluginGroup = value;
+                } else if (path.equals(plugin + "/artifactId") && value.equals("spring-boot-maven-plugin")) {
                     bootPlugin = true;
-                    found = true;
+                    spring = true;
                 } else if (path.equals(plugin + "/artifactId") && value.equals("quarkus-maven-plugin")) {
                     quarkus = true;
+                } else if (path.equals(plugin + "/artifactId")
+                        && value.equals("exec-maven-plugin")
+                        && pluginGroup.equals("org.codehaus.mojo")) {
+                    execPlugin = true;
+                    exec.unsupported |= exec.found;
+                    exec.found = true;
                 } else if (path.equals(plugin)) {
                     bootPlugin = false;
+                    execPlugin = false;
+                    pluginGroup = "";
+                } else if (execPlugin) {
+                    exec.accept(path.substring(plugin.length()), text.toString());
                 } else if (path.equals("/project/properties/" + EXTRA)) {
                     extra = value;
                 } else if (path.equals("/project/properties/" + AGENTS)) {
@@ -351,12 +464,16 @@ final class MavenRun {
                 text.setLength(0);
             }
         }
-        if (!found && !quarkus) {
-            throw new IOException(
-                    "No active Spring Boot or Quarkus Maven plugin. Select the application module or activate its Maven profile in .mvn/maven.config.");
-        }
-        if (found && quarkus) {
+        if (spring && quarkus) {
             throw new IOException("Choose one application configured for either spring-boot:run or quarkus:dev.");
+        }
+        Plain plain = null;
+        if (!spring && !quarkus) {
+            if (framework || !exec.found) {
+                throw new IOException(
+                        "No active Spring Boot, Quarkus or supported exec:java Maven plugin. Select the application module or activate its Maven profile in .mvn/maven.config.");
+            }
+            plain = exec.plain(packaging, output);
         }
         return new Model(
                 extra,
@@ -365,7 +482,103 @@ final class MavenRun {
                 repositories.toString(),
                 profiles.toString(),
                 Set.copyOf(excluded),
-                quarkus);
+                quarkus,
+                plain);
+    }
+
+    // An inactive framework profile is not permission to fall back to exec:java.
+    private static boolean frameworkDeclaration(String path, String value) {
+        if (path.equals("/project/profiles/profile/build/plugins/plugin/artifactId")) {
+            return value.equals("spring-boot-maven-plugin") || value.equals("quarkus-maven-plugin");
+        }
+        return (path.equals("/project/parent/groupId")
+                        || path.equals("/project/profiles/profile/dependencies/dependency/groupId"))
+                && (value.equals(RunClasspath.BOOT) || value.equals("io.quarkus"));
+    }
+
+    // Defer validation until both framework plugins have been checked, regardless of plugin order.
+    private static final class Exec {
+        private boolean found;
+        private boolean unsupported;
+        private int executions;
+        private String executionId;
+        private String mainProperty;
+        private int goals;
+        private final Config plugin = new Config();
+        private final Config cli = new Config();
+
+        void accept(String path, String text) {
+            String value = text.strip();
+            switch (path) {
+                case "/version", "/inherited", "/executions", "/executions/execution/goals" -> {}
+                case "/executions/execution" -> executions++;
+                case "/executions/execution/id" -> {
+                    unsupported |= executionId != null;
+                    executionId = value;
+                }
+                case "/executions/execution/goals/goal" -> {
+                    goals++;
+                    unsupported |= !value.equals("java");
+                }
+                default -> {
+                    String execution = "/executions/execution/";
+                    unsupported |= path.startsWith(execution)
+                            ? !cli.accept(path.substring(execution.length()), text)
+                            : !plugin.accept(path.substring(1), text);
+                }
+            }
+        }
+
+        Plain plain(String packaging, String output) throws IOException {
+            // Maven may repeat inherited plugin configuration in the effective default-cli execution.
+            String main = cli.main == null ? plugin.main : cli.main;
+            List<String> args = cli.hasArgs ? cli.args : plugin.args;
+            if (unsupported
+                    || executions > 1
+                    || goals > 1
+                    || executions == 1 && !"default-cli".equals(executionId)
+                    || plugin.main != null && !plugin.main.equals(main)
+                    || mainProperty != null && !mainProperty.equals(main)
+                    || plugin.hasArgs && !plugin.args.equals(args)
+                    || main == null
+                    || !main.matches("[A-Za-z_$][\\w$]*(\\.[A-Za-z_$][\\w$]*)*+")) {
+                throw new IOException(
+                        "Unsupported or ambiguous exec:java configuration. Use one mainClass and optional literal arguments on exec-maven-plugin or default-cli.");
+            }
+            if (!packaging.equals("jar") || !Path.of(output).isAbsolute() || output.contains("${")) {
+                throw new IOException(
+                        "Plain Java needs one Maven JAR application with a resolved build.outputDirectory.");
+            }
+            return new Plain(main, List.copyOf(args), Path.of(output));
+        }
+
+        private static final class Config {
+            private String main;
+            private boolean hasArgs;
+            private final List<String> args = new ArrayList<>();
+
+            boolean accept(String path, String text) {
+                return switch (path) {
+                    case "configuration" -> text.isBlank();
+                    case "configuration/mainClass" -> {
+                        if (main != null) yield false;
+                        main = text.strip();
+                        yield true;
+                    }
+                    case "configuration/arguments" -> {
+                        if (hasArgs || !text.isBlank()) yield false;
+                        hasArgs = true;
+                        yield true;
+                    }
+                    case "configuration/arguments/argument" -> {
+                        if (text.isEmpty() || !text.equals(text.strip()) || text.contains("${")) yield false;
+                        args.add(text);
+                        yield true;
+                    }
+                    default -> false;
+                };
+            }
+        }
     }
 
     private static boolean isRepository(String path) {
@@ -386,13 +599,12 @@ final class MavenRun {
                 + "</version></dependency>\n";
     }
 
-    private static String resolverPom(String boot, String version, Model app, boolean starter, boolean agent)
-            throws IOException {
+    static String plainResolverPom(Model app, String version, boolean agent) throws IOException {
+        return resolverPom(app, "", dependency(RunClasspath.GROUP, "bootui-standalone", version), version, agent);
+    }
+
+    private static String springManagement(Model app, String boot) {
         return """
-                <project xmlns="http://maven.apache.org/POM/4.0.0">
-                  <modelVersion>4.0.0</modelVersion>
-                  <groupId>bootui.local</groupId><artifactId>run</artifactId><version>1</version>
-                  %s
                   <dependencyManagement><dependencies>
                     %s
                     <dependency>
@@ -400,14 +612,24 @@ final class MavenRun {
                       <version>%s</version><type>pom</type><scope>import</scope>
                     </dependency>
                   </dependencies></dependencyManagement>
+                """.formatted(app.management(), boot);
+    }
+
+    private static String resolverPom(Model app, String management, String integration, String version, boolean agent)
+            throws IOException {
+        return """
+                <project xmlns="http://maven.apache.org/POM/4.0.0">
+                  <modelVersion>4.0.0</modelVersion>
+                  <groupId>bootui.local</groupId><artifactId>run</artifactId><version>1</version>
+                  %s
+                  %s
                   <dependencies>%s%s</dependencies>
                   <profiles>%s</profiles>
                 </project>
                 """.formatted(
                         app.repositories(),
-                        app.management(),
-                        boot,
-                        starter ? dependency(RunClasspath.GROUP, RunClasspath.STARTER, version) : "",
+                        management,
+                        integration,
                         agent ? dependency(RunClasspath.GROUP, RunClasspath.AGENT, version) : "",
                         app.profiles());
     }

@@ -34,10 +34,12 @@ final class RunCommand {
         root.addSubcommand(CliEngine.Spec.command("run", run::launch)
                 .standardHelpOptions()
                 .description(
-                        "Launch a trusted Spring Boot 4 or Quarkus web application from source.",
+                        "Launch a trusted Spring Boot 4, Quarkus or plain Java application from source.",
                         "Run in the application module, not the Maven aggregator or a Gradle multi-project build.",
                         "Runs project build code. Enables the BootUI Java agent and local MCP server by default",
-                        "for this launch only. No profile changes or build edits. Ctrl+C stops the application.")
+                        "for framework launches only. Plain Java uses the configured Maven exec:java main class",
+                        "or Gradle application task. Its agent stays dormant and MCP defaults off.",
+                        "No profile changes or build edits. Ctrl+C stops the application.")
                 .footer(
                         "",
                         "No file arguments. For an executable Spring Boot 4 web JAR or WAR, use the Docker image jdubois/bootui-spring-runner.",
@@ -69,7 +71,7 @@ final class RunCommand {
         }
         PrintWriter out = context.out();
         out.printf(
-                "BootUI run: Java agent %s; local MCP %s.%nThis launch runs project code with your permissions.%n%n",
+                "BootUI run: Java agent %s; local MCP %s.%nPlain Java leaves the agent dormant and defaults MCP off.%nThis launch runs project code with your permissions.%n%n",
                 noAgent ? "disabled" : "requested (--no-agent to disable)",
                 noMcp ? "disabled" : "requested (--no-mcp to disable)");
         out.flush();
@@ -111,6 +113,7 @@ final class RunCommand {
         private MavenObservation observation;
         private final Path launchRoot;
         private final boolean mavenLaunch;
+        private Path applicationJava;
         private volatile List<ProcessHandle> owned = List.of();
         private boolean closed;
         final Path work;
@@ -183,18 +186,30 @@ final class RunCommand {
             }
         }
 
+        void directJava(Path javaHome) throws IOException {
+            Path java = javaHome.resolve("bin").resolve(executable.get(0).equals("cmd.exe") ? "java.exe" : "java");
+            if (!java.isAbsolute() || !Files.isRegularFile(java) || !Files.isExecutable(java)) {
+                throw new IOException("Cannot locate Maven's Java executable for the application.");
+            }
+            applicationJava = java;
+            out.println("Plain Java: using Maven's JDK in a separate JVM. Maven-only JVM options are not forwarded.");
+        }
+
         private synchronized Process start(List<String> arguments) throws IOException {
             if (closed) {
                 throw new IOException("BootUI launch cancelled.");
             }
-            List<String> command = new ArrayList<>(executable);
+            List<String> command = new ArrayList<>();
+            boolean directJava = applicationJava != null;
+            if (directJava) command.add(applicationJava.toString());
+            else command.addAll(executable);
             // A direct run/dev goal must start a process even after a cache hit. Leave observed commands untouched.
-            if (mavenLaunch) command.add("-Dmaven.build.cache.cacheSingleGoal=false");
+            if (mavenLaunch && !directJava) command.add("-Dmaven.build.cache.cacheSingleGoal=false");
             command.addAll(arguments);
-            checkWrapperArguments(executable.get(0).equals("cmd.exe"), command);
+            checkWrapperArguments(!directJava && executable.get(0).equals("cmd.exe"), command);
             ProcessBuilder builder =
                     new ProcessBuilder(command).directory(project.toFile()).inheritIO();
-            if (arguments.contains("-f")) {
+            if (!directJava && arguments.contains("-f")) {
                 // Maven 3 launchers honor this; Maven 4 uses the private .mvn beside the alternate POM.
                 builder.environment().putIfAbsent("MAVEN_BASEDIR", mavenBase.toString());
             }
@@ -210,6 +225,7 @@ final class RunCommand {
             try {
                 child = builder.start();
             } catch (IOException failure) {
+                if (directJava) throw new IOException("Could not start the plain Java application JVM.", failure);
                 Path program = Path.of(executable.get(executable.size() - 1));
                 String hint = program.isAbsolute()
                         ? "Check that the project wrapper exists and is executable. BootUI will not bypass a broken wrapper."
@@ -255,7 +271,7 @@ final class RunCommand {
         }
 
         int run(List<String> arguments) throws IOException, InterruptedException {
-            if (launchRoot != null) {
+            if (launchRoot != null && applicationJava == null) {
                 MavenCommand.preflight(launchRoot, out);
                 try {
                     observation = MavenObservation.begin(
@@ -301,7 +317,7 @@ final class RunCommand {
             if (build.exitValue() == 0 && !acknowledged && !Files.exists(ready)) {
                 finish(1);
                 throw new IOException(
-                        "The build exited without launching BootUI. Check that the selected module's run task starts a web server and was not skipped or restored from cache.");
+                        "The build exited without launching BootUI. Check that the selected module's run task was not skipped or restored from cache.");
             }
             return finish(build.exitValue());
         }
@@ -313,7 +329,20 @@ final class RunCommand {
             }
             long pid = Long.parseLong(status.getProperty("pid"));
             owned = build.descendants().toList();
-            if (owned.stream().noneMatch(process -> process.pid() == pid)) {
+            if (applicationJava != null
+                    ? build.pid() != pid
+                    : owned.stream().noneMatch(process -> process.pid() == pid)) {
+                // A short Gradle main can exit before its build finishes. Never probe a departed JVM's URL.
+                Path owner = work.resolve("bootui-run.pid");
+                if (applicationJava == null
+                        && Files.isRegularFile(work.resolve("plain-launch.txt"), LinkOption.NOFOLLOW_LINKS)
+                        && Files.isRegularFile(owner, LinkOption.NOFOLLOW_LINKS)
+                        && Files.size(owner) <= 19
+                        && Long.toString(pid).equals(Files.readString(owner))
+                        && ProcessHandle.of(pid).isEmpty()) {
+                    out.println("The plain Java application finished before its console could be verified.");
+                    return;
+                }
                 throw new IOException("BootUI acknowledgement did not come from the launched application.");
             }
             if ("false".equals(status.getProperty("active"))) {
@@ -324,6 +353,8 @@ final class RunCommand {
                                         "Quarkus launch refused. Check bootui.enabled, profiles and local-only access settings.");
                             case "EXPLICIT_OFF" ->
                                 "bootui.enabled is OFF. For local development, check the setting in the active configuration.";
+                            case "STANDALONE_DISABLED" ->
+                                "Plain Java requires bootui.enabled to be ON or unset for this launch.";
                             case "DISABLED_PROFILE" ->
                                 "A disabled profile is in use. Restart with only the intended local development profiles.";
                             case "INVALID_CONFIGURATION" ->

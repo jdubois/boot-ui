@@ -199,7 +199,7 @@ turns off the passive notice everywhere, and `BOOTUI_MAVEN_REPO` points it at a 
 Check `bootui --version` and `bootui run --help` before starting.
 [Setup](SETUP.md#run-from-source) offers manual installation and a prompt for your coding agent.
 
-Change into one trusted web application directory. Use a compatible JDK 17+ (21+ for Quarkus 4).
+Change into one trusted application directory. Use a compatible JDK 17+ (21+ for Quarkus 4).
 The wrapper, plugins and app run with your permissions. Choose a directory with just one build system:
 
 - **Maven:** Use a Spring Boot 4.x MVC or WebFlux module with `spring-boot:run` or a standalone Quarkus app with `quarkus:dev`.
@@ -211,6 +211,19 @@ The wrapper, plugins and app run with your permissions. Choose a directory with 
   `build.gradle.kts` (Kotlin DSL). The CLI prefers `gradlew` or `gradlew.bat`, falling back to system `gradle`
   only if the wrapper is absent. It passes a temporary init script for this launch, never installing it in
   Gradle user home. Maven is not required.
+
+**Unreleased:** the latest release does not launch [plain Java applications](setup/standalone.md).
+For Maven, configure a `mainClass` on `org.codehaus.mojo:exec-maven-plugin`. BootUI compiles the project
+and runs that `exec:java` entry point in its own JVM, not inside Maven. For single-project Gradle builds,
+apply `application` and configure `application.mainClass`. BootUI uses the `run` task. Use a classpath
+application without an existing BootUI dependency. The application must define `public static void main(String[])`.
+Maven supports a single JAR project, the plugin or `default-cli` configuration, and literal `<arguments>`.
+Use `BOOTUI_*` environment variables rather than Maven-only `-Dbootui.*` settings, which the launcher rejects.
+Use the library for custom executions, module launches or extra JVM settings.
+
+For plain Java, `bootui run` opts in for this launch only. Explicit `BOOTUI_ENABLED=OFF` or `AUTO` keeps the
+console off. The agent attaches but stays dormant unless skipped with `--no-agent`. MCP defaults off;
+set `BOOTUI_MCP_ENABLED=ON` to start it, or pass `--no-mcp` to prevent runtime enablement too.
 
 For a Spring Boot Maven reactor, run from the application module. If sibling dependencies are missing, install
 them first from the root with `./mvnw -pl :your-app -am install`, replacing `your-app` with the app’s artifact ID.
@@ -231,7 +244,7 @@ Run the command without a file argument. For a repackaged Spring Boot 4 web JAR 
 [Spring Runner image](setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build).
 Packaged Quarkus applications cannot add the extension at runtime.
 
-`bootui run` requests both capabilities by default for this launch only:
+For Spring Boot and Quarkus, `bootui run` requests both capabilities by default for this launch only:
 
 - The [Java agent](setup/java-agent.md) instruments the application JVM to show which code ran. `--no-agent`
   prevents BootUI attachment and claims. Attachment alone does not mean the agent is armed or every sensor is ready.
@@ -259,10 +272,18 @@ Help exits `0`; usage and launcher errors exit `1`. The CLI relays the launched 
 
 ## Gradle builds
 
-**Unreleased:** the latest release checks only Maven projects. Run `bootui gradle doctor [--json]` in a Gradle
-checkout to check local declarations without running Gradle or contacting an app. Findings exit 0; unreadable
-inputs and usage errors exit 1. JSON includes the checkout ID, project count, limitations and all rules.
-Review [what the scanner can see](BUILD-CHECKS.md) before acting on heuristic findings.
+**Unreleased:** the latest release checks only Maven projects. To check a plain Java library, run this
+from the directory containing `build.gradle` or `build.gradle.kts`:
+
+```bash
+bootui gradle doctor
+```
+
+`doctor` reads local files without running Gradle or contacting an app. For example, `test { enabled = false }`
+in `build.gradle` triggers [BUILD-TEST-002](BUILD-CHECKS.md#shared-rules).
+Run `bootui gradle doctor --json` for the checkout ID, project count, limitations and all rules.
+Findings exit 0; unreadable inputs and usage errors exit 1.
+Review [what the scanner can see](BUILD-CHECKS.md#gradle-build-checks) before acting on heuristic findings.
 
 For a running app, use `bootui build-advisor scan` and `bootui build-advisor report` for either tool.
 Compare the checkout IDs before editing. For [Maven and Gradle setup](setup/build-tools.md), including mixed
@@ -271,24 +292,30 @@ Recording and `bootui build report` remain Maven-only.
 
 ## Maven builds
 
-Run these commands in a Maven checkout:
+To check a plain Java library, run this from the directory containing `pom.xml`:
 
 ```bash
-bootui maven doctor --json
-bootui maven observe -- ./mvnw verify
+bootui maven doctor
 ```
 
 `doctor` reads [local configuration](BUILD-CHECKS.md) without starting an app, executing Maven or resolving
-dependencies. Omit `--json` for the selected POM path, findings and copyable fixes. JSON includes the checkout ID,
-project count, coverage limitations
-and all rules. Optional `TIP` entries do not count as findings. For a multi-step tip, read `snippet` first,
+dependencies. It prints the selected POM path, findings and copyable fixes. For example, a permanent
+`<skipTests>true</skipTests>` property triggers [BUILD-TEST-002](BUILD-CHECKS.md#test-execution).
+Run `bootui maven doctor --json` for the checkout ID, project count, coverage limitations and all rules.
+Optional `TIP` entries do not count as findings. For a multi-step tip, read `snippet` first,
 then `followUpSnippets` for the remaining files or commands. Against a running app, `bootui build-advisor scan`
 returns a separate `tipCount`; `bootui build-advisor report` reads the full cached rules.
 Findings are advice (exit 0); unreadable inputs and usage errors exit 1.
 
-`observe` **runs trusted project code**. Use `mvn` instead of `./mvnw` for system Maven or `mvnw.cmd` on Windows.
-It preserves normal build output and exit status. Run from the intended project, not with `-f` or an argument file.
-Maven launches through `bootui run` also record the launch goal. An existing extension class path prevents observation.
+To record a build, use `observe` only in a project you trust. It **runs project code**:
+
+```bash
+bootui maven observe -- ./mvnw verify
+```
+
+`observe` preserves normal build output and exit status. Use `mvn` instead of `./mvnw` for system Maven
+or `mvnw.cmd` on Windows. Run from the intended project, not with `-f` or an argument file.
+Framework Maven launches through `bootui run` also record the launch goal. An existing extension class path prevents observation.
 Ordinary Maven and IDE builds are not recorded. To opt in from an IDE, create an external tool or task with
 `bootui` as the executable, `maven observe -- ./mvnw verify` as arguments and the Maven project as the working
 directory. On Windows use `mvnw.cmd`; without a wrapper use `mvn`. Run the task twice to compare successful builds.
@@ -353,6 +380,11 @@ See [Properties](PROPERTIES.md) for `bootui.cli.max-results`, `bootui.cli.execut
 | `-v, --verbose` | — | — | Show the underlying failure when a request does not complete. |
 
 ## Local instance discovery (`bootui instances` and `--app`)
+
+**Unreleased:** the latest release has no [plain Java runtime](FRAMEWORK-SUPPORT.md#plain-java-preview).
+The [standalone console](setup/standalone.md) appears as `Plain Java`. Use `bootui --app <instanceId> tools` to see what the JVM supports,
+or set `-Dbootui.standalone.application-name=order-service` and use `bootui --app order-service threads`.
+`bootui ci` does not assess plain Java.
 
 Active development-mode BootUI instances on Spring MVC, Spring WebFlux, and Quarkus write an owner-only (`0600`)
 lease file `~/.bootui/instances/<instanceId>.json` (inside an `0700` directory, overridable via `BOOTUI_HOME` on both
@@ -1075,134 +1107,133 @@ Read these before treating an empty comparison as unchanged behavior. When HTTP 
 reference retains `requests: 0` for JSON compatibility; the named limitation means that count is hidden, not zero
 traffic. Each broker's panel gates its messaging executions and edges independently.
 
-MCP tool names are listed so a mapping between an agent conversation and a shell script stays obvious. `all`
-means every stack advertises the tool; anything else names the stacks that do. Whether an application really
-exposes a tool is still what `bootui tools` says.
+`all` includes the [plain Java preview](FRAMEWORK-SUPPORT.md#plain-java-preview) (**Unreleased**, not in the latest
+release). Other rows name the supported frameworks. Check `bootui tools` for the running application's catalog.
 
 | Command | MCP tool | Arguments | Kind | Stacks |
 | --- | --- | --- | --- | --- |
-| `bootui activity` | `get_live_activity` | `--query` (`namespace:`, `application:`, `run:`, `instance:`, `route:` qualifiers plus type/severity/text), `--limit` | read | all |
+| `bootui activity` | `get_live_activity` | `--query` (`namespace:`, `application:`, `run:`, `instance:`, `route:` qualifiers plus type/severity/text), `--limit` | read | Spring MVC, WebFlux, Quarkus |
 | `bootui agent status` | `get_agent_status` | `--query` | read | all |
-| `bootui agent sensor disable` | `disable_agent_sensor` | `<id>` (switchable sensor); needs approval | action | all |
-| `bootui agent sensor enable` | `enable_agent_sensor` | `<id>` (switchable sensor); needs approval | action | all |
-| `bootui ai overview` | `get_ai_overview` | — | read | all |
+| `bootui agent sensor disable` | `disable_agent_sensor` | `<id>` (switchable sensor); needs approval | action | Spring MVC, WebFlux, Quarkus |
+| `bootui agent sensor enable` | `enable_agent_sensor` | `<id>` (switchable sensor); needs approval | action | Spring MVC, WebFlux, Quarkus |
+| `bootui ai overview` | `get_ai_overview` | — | read | Spring MVC, WebFlux, Quarkus |
 | `bootui architecture report` | `get_architecture_report` | — | read | all |
 | `bootui architecture violations` | `get_architecture_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
 | `bootui architecture scan` | `architecture_scan` | — | action | all |
-| `bootui code baseline clear` | `clear_code_paths_baseline` | — | action | all |
-| `bootui code baseline pin` | `pin_code_paths_baseline` | — | action | all |
-| `bootui code compare` | `compare_code_paths` | `[--query Q] [--limit N]` | read | all |
-| `bootui code inventory` | `get_code_inventory` | `[--query Q] [--limit N]` | read | all |
-| `bootui code paths` | `get_code_paths` | `[--query Q] [--limit N]` | read | all |
-| `bootui side-effects` | `get_side_effects` | `[--query Q] [--limit N]` | read | all |
-| `bootui beans` | `get_beans` | `--query`, `--limit` | read | all |
-| `bootui build report` | `get_build_report` | — | read | all |
-| `bootui build-advisor report` | `get_build_advisor_report` | — | read | all |
-| `bootui build-advisor scan` | `build_advisor_scan` | — | action | all |
-| `bootui build-advisor violations` | `get_build_advisor_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
-| `bootui cache` | `get_cache_stats` | — | read | all |
+| `bootui code baseline clear` | `clear_code_paths_baseline` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui code baseline pin` | `pin_code_paths_baseline` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui code compare` | `compare_code_paths` | `[--query Q] [--limit N]` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui code inventory` | `get_code_inventory` | `[--query Q] [--limit N]` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui code paths` | `get_code_paths` | `[--query Q] [--limit N]` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui side-effects` | `get_side_effects` | `[--query Q] [--limit N]` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui beans` | `get_beans` | `--query`, `--limit` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui build report` | `get_build_report` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui build-advisor report` | `get_build_advisor_report` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui build-advisor scan` | `build_advisor_scan` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui build-advisor violations` | `get_build_advisor_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui cache` | `get_cache_stats` | — | read | Spring MVC, WebFlux, Quarkus |
 | `bootui conditions` | `get_conditions` | `--query`, `--limit` | read | Spring MVC, WebFlux |
 | `bootui config` | `get_config` | `--query`, `--limit` | read | all |
 | `bootui crac report` | `get_crac_report` | — | read | Spring MVC, WebFlux |
 | `bootui crac scan` | `crac_scan` | — | action | Spring MVC, WebFlux |
-| `bootui db flyway` | `get_flyway_migrations` | — | read | all |
-| `bootui db liquibase` | `get_liquibase_changesets` | — | read | all |
-| `bootui db mysql read` | `mysql_read` | — | action | all with MySQL JDBC |
-| `bootui db mysql report` | `get_mysql_report` | — | read | all with MySQL JDBC |
-| `bootui db oracle read` | `oracle_read` | — | action | all with Oracle JDBC |
-| `bootui db oracle report` | `get_oracle_report` | — | read | all with Oracle JDBC |
-| `bootui db pool-sizing` | `get_database_connection_pool_sizing` | — | read | all |
-| `bootui db pools` | `get_database_connection_pools` | — | read | all |
-| `bootui db postgres read` | `postgresql_read` | — | action | all |
-| `bootui db postgres report` | `get_postgresql_report` | — | read | all |
-| `bootui db report` | `get_database_advisor_report` | — | read | all |
-| `bootui db violations` | `get_database_advisor_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
-| `bootui db scan` | `database_advisor_scan` | — | action | all |
-| `bootui dev-services` | `get_dev_services` | — | read | all |
+| `bootui db flyway` | `get_flyway_migrations` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui db liquibase` | `get_liquibase_changesets` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui db mysql read` | `mysql_read` | — | action | Spring MVC, WebFlux, Quarkus with MySQL JDBC |
+| `bootui db mysql report` | `get_mysql_report` | — | read | Spring MVC, WebFlux, Quarkus with MySQL JDBC |
+| `bootui db oracle read` | `oracle_read` | — | action | Spring MVC, WebFlux, Quarkus with Oracle JDBC |
+| `bootui db oracle report` | `get_oracle_report` | — | read | Spring MVC, WebFlux, Quarkus with Oracle JDBC |
+| `bootui db pool-sizing` | `get_database_connection_pool_sizing` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui db pools` | `get_database_connection_pools` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui db postgres read` | `postgresql_read` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui db postgres report` | `get_postgresql_report` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui db report` | `get_database_advisor_report` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui db violations` | `get_database_advisor_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui db scan` | `database_advisor_scan` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui dev-services` | `get_dev_services` | — | read | Spring MVC, WebFlux, Quarkus |
 | `bootui devtools status` | `get_devtools_status` | — | read | Spring MVC, WebFlux |
-| `bootui exceptions clear` | `clear_exceptions` | — | action | all |
-| `bootui exceptions list` | `get_exceptions` | — | read | all |
-| `bootui exceptions show` | `get_exception_detail` | `<id>` | read | all |
-| `bootui fault-tolerance` | `get_fault_tolerance` | — | read | all |
+| `bootui exceptions clear` | `clear_exceptions` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui exceptions list` | `get_exceptions` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui exceptions show` | `get_exception_detail` | `<id>` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui fault-tolerance` | `get_fault_tolerance` | — | read | Spring MVC, WebFlux, Quarkus |
 | `bootui graalvm report` | `get_graalvm_report` | — | read | Spring MVC, WebFlux |
 | `bootui graalvm scan` | `graalvm_scan` | — | action | Spring MVC, WebFlux |
-| `bootui health` | `get_health` | — | read | all |
-| `bootui hibernate report` | `get_hibernate_report` | — | read | all |
-| `bootui hibernate violations` | `get_hibernate_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
-| `bootui hibernate scan` | `hibernate_scan` | — | action | all |
-| `bootui hibernate statistics` | `get_hibernate_statistics` | — | read | all |
-| `bootui http exchanges` | `get_http_exchanges` | `--limit` | read | all |
-| `bootui http routes` | `get_http_routes` | `--limit` | read | all |
+| `bootui health` | `get_health` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui hibernate report` | `get_hibernate_report` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui hibernate violations` | `get_hibernate_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui hibernate scan` | `hibernate_scan` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui hibernate statistics` | `get_hibernate_statistics` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui http exchanges` | `get_http_exchanges` | `--limit` | read | all (plain Java requires the [Servlet filter](setup/standalone.md#capture-jakarta-servlet-requests)) |
+| `bootui http routes` | `get_http_routes` | `--limit` | read | all (plain Java requires the Servlet filter) |
 | `bootui http sessions` | `get_http_sessions` | — | read | Spring MVC |
-| `bootui insights compare` | `get_runtime_run_comparison` | `[<id>]` (defaults to `previous`, or a run id) | read | all |
-| `bootui insights impact` | `get_runtime_impact` | `<id>` | read | all |
-| `bootui insights list` | `get_runtime_insights` | `--query` (`all` adds the rows the default list leaves out), `--limit` | read | all |
-| `bootui insights show` | `get_runtime_insight` | `<id>` | read | all |
+| `bootui insights compare` | `get_runtime_run_comparison` | `[<id>]` (defaults to `previous`, or a run id) | read | Spring MVC, WebFlux, Quarkus |
+| `bootui insights impact` | `get_runtime_impact` | `<id>` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui insights list` | `get_runtime_insights` | `--query` (`all` adds the rows the default list leaves out), `--limit` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui insights show` | `get_runtime_insight` | `<id>` | read | Spring MVC, WebFlux, Quarkus |
 | `bootui jms` | `get_jms_activity` | — | read | Spring MVC, WebFlux |
 | `bootui jvm advisor` | `get_jvm_tuning_advisor` | `--query` (`jdk:<version>`, `vendor:<name>`, `cores:<count>`, `memory:<mib>`, `objective:<latency\|throughput\|footprint\|balanced\|development>`, `slo:<ms>`) | read | all |
 | `bootui jvm startup` | `get_startup_check` | — | read | all |
 | `bootui jvm tuning` | `get_jvm_tuning` | — | read | all |
-| `bootui kafka` | `get_kafka_activity` | — | read | all |
-| `bootui loggers` | `get_loggers` | `--query`, `--limit` | read | all |
-| `bootui logs tail` | `get_log_tail` | `--query`, `--limit` | read | all |
+| `bootui kafka` | `get_kafka_activity` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui loggers` | `get_loggers` | `--query`, `--limit` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui logs tail` | `get_log_tail` | `--query`, `--limit` | read | Spring MVC, WebFlux, Quarkus |
 | `bootui low-footprint disable` | `disable_low_footprint` | — | action | all |
 | `bootui low-footprint enable` | `enable_low_footprint` | — | action | all |
 | `bootui low-footprint status` | `get_low_footprint` | — | read | all |
-| `bootui mail` | `get_emails` | — | read | all |
-| `bootui mappings` | `get_mappings` | `--query`, `--limit` | read | all |
+| `bootui mail` | `get_emails` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui mappings` | `get_mappings` | `--query`, `--limit` | read | Spring MVC, WebFlux, Quarkus |
 | `bootui memory heap analyze` | `analyze_heap_dump` | — | action | all |
 | `bootui memory heap report` | `get_heap_dump_report` | — | read | all |
 | `bootui memory live` | `get_live_memory` | — | read | all |
 | `bootui memory report` | `get_memory_report` | — | read | all |
 | `bootui memory violations` | `get_memory_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
 | `bootui memory scan` | `memory_scan` | — | action | all |
-| `bootui metrics` | `get_metrics` | `--query`, `--limit` | read | all |
+| `bootui metrics` | `get_metrics` | `--query`, `--limit` | read | Spring MVC, WebFlux, Quarkus |
 | `bootui overview` | `get_overview` | — | read | all |
-| `bootui pentest abort` | `pentest_abort` | — | action | all |
-| `bootui pentest bola` | `pentest_bola_scan` | `--query`, `--limit` | action | all |
-| `bootui pentest findings` | `get_pentest_findings` | — | read | all |
-| `bootui pentest personas` | `get_pentest_personas` | — | read | all |
-| `bootui pentest probe` | `pentest_probe` | `--query`, `--limit` | action | all |
-| `bootui pentest report` | `get_pentest_report` | — | read | all |
-| `bootui pentest retest` | `pentest_retest` | `[<id>]` | action | all |
-| `bootui pentest scan` | `pentest_scan` | — | action | all |
-| `bootui pentest status` | `get_pentest_status` | — | read | all |
-| `bootui pentest surface` | `get_pentest_surface` | `--query`, `--limit` | read | all |
-| `bootui pentest targets clear` | `clear_pentest_targets` | — | action | all |
-| `bootui pentest targets start` | `start_pentest_targets` | — | action | all |
-| `bootui pentest targets status` | `get_pentest_targets` | — | read | all |
-| `bootui pentest targets stop` | `stop_pentest_targets` | — | action | all |
-| `bootui probe show` | `get_method_probe` | `<id>` | read | all |
-| `bootui probe start` | `start_method_probe` | `<id>` (the method, `binary.Class#name`); ask the user for separate approval first | action | all |
-| `bootui profile diff` | `get_profile_diff` | — | read | all |
-| `bootui rabbitmq` | `get_rabbitmq_activity` | — | read | all |
+| `bootui pentest abort` | `pentest_abort` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest bola` | `pentest_bola_scan` | `--query`, `--limit` | action | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest findings` | `get_pentest_findings` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest personas` | `get_pentest_personas` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest probe` | `pentest_probe` | `--query`, `--limit` | action | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest report` | `get_pentest_report` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest retest` | `pentest_retest` | `[<id>]` | action | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest scan` | `pentest_scan` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest status` | `get_pentest_status` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest surface` | `get_pentest_surface` | `--query`, `--limit` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest targets clear` | `clear_pentest_targets` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest targets start` | `start_pentest_targets` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest targets status` | `get_pentest_targets` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui pentest targets stop` | `stop_pentest_targets` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui probe show` | `get_method_probe` | `<id>` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui probe start` | `start_method_probe` | `<id>` (the method, `binary.Class#name`); ask the user for separate approval first | action | Spring MVC, WebFlux, Quarkus |
+| `bootui profile diff` | `get_profile_diff` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui rabbitmq` | `get_rabbitmq_activity` | — | read | Spring MVC, WebFlux, Quarkus |
 | `bootui repositories` | `get_spring_data_repositories` | — | read | Spring MVC, WebFlux |
-| `bootui request-profile` | `get_request_profile` | `<id>` | read | all |
-| `bootui resource-profile baseline clear` | `clear_resource_profile_baseline` | — | action | all |
-| `bootui resource-profile baseline pin` | `pin_resource_profile_baseline` | — | action | all |
-| `bootui resource-profile start` | `start_resource_profile` | —; ask the user for approval first | action | all |
-| `bootui resource-profile status` | `get_resource_profile` | `[--query Q]` | read | all |
-| `bootui resource-profile stop` | `stop_resource_profile` | — | action | all |
-| `bootui rest-api report` | `get_rest_api_report` | — | read | all |
-| `bootui rest-api violations` | `get_rest_api_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
-| `bootui rest-api scan` | `rest_api_scan` | — | action | all |
-| `bootui rest-client clear` | `clear_rest_client_traces` | — | action | all |
-| `bootui rest-client pause` | `pause_rest_client_recording` | — | action | all |
-| `bootui rest-client resume` | `resume_rest_client_recording` | — | action | all |
-| `bootui rest-client traces` | `get_rest_client_traces` | `--query`, `--limit` | read | all |
-| `bootui scheduled` | `get_scheduled_tasks` | — | read | all |
+| `bootui request-profile` | `get_request_profile` | `<id>` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui resource-profile baseline clear` | `clear_resource_profile_baseline` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui resource-profile baseline pin` | `pin_resource_profile_baseline` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui resource-profile start` | `start_resource_profile` | —; ask the user for approval first | action | Spring MVC, WebFlux, Quarkus |
+| `bootui resource-profile status` | `get_resource_profile` | `[--query Q]` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui resource-profile stop` | `stop_resource_profile` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui rest-api report` | `get_rest_api_report` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui rest-api violations` | `get_rest_api_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui rest-api scan` | `rest_api_scan` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui rest-client clear` | `clear_rest_client_traces` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui rest-client pause` | `pause_rest_client_recording` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui rest-client resume` | `resume_rest_client_recording` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui rest-client traces` | `get_rest_client_traces` | `--query`, `--limit` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui scheduled` | `get_scheduled_tasks` | — | read | Spring MVC, WebFlux, Quarkus |
 | `bootui security config` | `get_spring_security` | — | read | Spring MVC, WebFlux |
-| `bootui security logs` | `get_security_logs` | `--limit` | read | all |
-| `bootui security report` | `get_security_report` | — | read | all |
-| `bootui security violations` | `get_security_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
-| `bootui security scan` | `security_scan` | — | action | all |
-| `bootui spring report` | `get_spring_report` | — | read | all |
-| `bootui spring violations` | `get_spring_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
-| `bootui spring scan` | `spring_scan` | — | action | all |
-| `bootui sql clear` | `clear_sql_traces` | — | action | all |
-| `bootui sql pause` | `pause_sql_trace_recording` | — | action | all |
-| `bootui sql resume` | `resume_sql_trace_recording` | — | action | all |
-| `bootui sql traces` | `get_sql_traces` | `--query`, `--limit` | read | all |
+| `bootui security logs` | `get_security_logs` | `--limit` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui security report` | `get_security_report` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui security violations` | `get_security_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui security scan` | `security_scan` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui spring report` | `get_spring_report` | — | read | Spring MVC, WebFlux, Quarkus |
+| `bootui spring violations` | `get_spring_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui spring scan` | `spring_scan` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui sql clear` | `clear_sql_traces` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui sql pause` | `pause_sql_trace_recording` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui sql resume` | `resume_sql_trace_recording` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui sql traces` | `get_sql_traces` | `--query`, `--limit` | read | Spring MVC, WebFlux, Quarkus |
 | `bootui startup` | `get_startup_timeline` | `--query`, `--limit` | read | Spring MVC, WebFlux |
 | `bootui threads` | `get_threads` | `--query`, `--limit` | read | all |
 | `bootui thread-analysis capture` | `capture_thread_snapshot` | — | action | all |
@@ -1213,15 +1244,15 @@ exposes a tool is still what `bootui tools` says.
 | `bootui thread-analysis observe` | `start_thread_observation` | — | action | all |
 | `bootui thread-analysis observation` | `get_thread_observation` | `[<id>]` (finite session; latest if omitted) | read | all |
 | `bootui thread-analysis cancel` | `cancel_thread_observation` | `<id>` (finite session) | action | all |
-| `bootui traces clear` | `clear_traces` | — | action | all |
-| `bootui traces list` | `get_traces` | `--limit` | read | all |
+| `bootui traces clear` | `clear_traces` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui traces list` | `get_traces` | `--limit` | read | Spring MVC, WebFlux, Quarkus |
 | `bootui tx clear` | `clear_transactions` | — | action | Spring MVC, WebFlux |
 | `bootui tx list` | `get_transactions` | — | read | Spring MVC, WebFlux |
 | `bootui tx pause` | `pause_transaction_recording` | — | action | Spring MVC, WebFlux |
 | `bootui tx resume` | `resume_transaction_recording` | — | action | Spring MVC, WebFlux |
 | `bootui vulnerabilities report` | `get_vulnerabilities_report` | `--query`, `--limit` | read | all |
-| `bootui vulnerabilities scan` | `vulnerabilities_scan` | — | action | all |
-| `bootui websockets` | `get_websockets` | — | read | all |
+| `bootui vulnerabilities scan` | `vulnerabilities_scan` | — | action | Spring MVC, WebFlux, Quarkus |
+| `bootui websockets` | `get_websockets` | — | read | Spring MVC, WebFlux, Quarkus |
 
 ## Building on it
 

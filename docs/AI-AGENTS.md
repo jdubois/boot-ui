@@ -308,7 +308,8 @@ mutating actions — applies exactly as it does to any other MCP client.
 ## Connect an agent to the BootUI MCP server
 
 **Unreleased change:** Unlike the latest release, ordinary [local development launches](PROPERTIES.md#mcp-server)
-start MCP by default. Check the MCP Server panel before connecting. Set `bootui.mcp.enabled=OFF` to start disabled.
+of Spring Boot and Quarkus start MCP by default. The [plain Java preview](setup/standalone.md) starts it disabled.
+Check the MCP Server panel before connecting. Set `bootui.mcp.enabled=OFF` to start disabled.
 
 The JSON-RPC 2.0 endpoint at `POST /bootui/api/mcp` rejects non-loopback peers unless access is explicitly enabled.
 Configured trusted proxy ranges and trusted container gateways are loopback-equivalent for authentication;
@@ -322,7 +323,7 @@ answers on a request-scoped `text/event-stream`; every other response is a singl
 stream in either era (`405`). See [Protocol eras](#protocol-eras) for the details a client implementer needs.
 For upgrades, see [MCP tool and configuration compatibility](#mcp-tool-and-configuration-compatibility).
 
-[`bootui run`](CLI.md#run-from-source) requests local MCP for one launch unless
+On Spring Boot and Quarkus, [`bootui run`](CLI.md#run-from-source) requests local MCP for one launch unless
 the app configures a mode. Check the reported state and URL. `--no-mcp` prevents enablement for the whole run.
 The command does not run `bootui init` or change client settings.
 
@@ -423,6 +424,13 @@ A `GET /bootui/api/mcp-server` status request returns the advertised tool list, 
 agent will see before you wire it up.
 
 ### Tools the agent can call
+
+**Unreleased:** the latest release has no [plain Java preview](FRAMEWORK-SUPPORT.md#plain-java-preview).
+For `Plain Java`, start with `tools/list` and `get_overview`. The [command table](CLI.md#every-command) marks
+standalone tools `all`. `get_vulnerabilities_report` lists local dependencies only; it cannot assess their safety.
+Architecture tools require an application package and ArchUnit.
+`get_http_exchanges` and `get_http_routes` appear only with the [Servlet filter](setup/standalone.md#capture-jakarta-servlet-requests);
+the paths are mappings, not replayable URLs.
 
 Tools whose backing panel/controller is absent (for example Hibernate or Spring Security when those libraries are not on
 the classpath) are not advertised. Calling one anyway answers JSON-RPC `-32602` with the reason in the message, such as

@@ -1,5 +1,6 @@
 package io.github.jdubois.bootui.quarkus.web;
 
+import io.github.jdubois.bootui.engine.support.BootUiShell;
 import io.github.jdubois.bootui.quarkus.QuarkusBootUiPaths;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
@@ -10,8 +11,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.eclipse.microprofile.config.Config;
 
 /**
@@ -32,17 +31,7 @@ import org.eclipse.microprofile.config.Config;
 @Path("/bootui")
 public class QuarkusIndexResource {
 
-    static final String INDEX_LOCATION = "META-INF/resources/bootui/index.html";
-
-    private static final Pattern HEAD_OPEN = Pattern.compile("(?i)<head[^>]*>");
-
-    private static final Pattern EXISTING_BASE = Pattern.compile("(?i)<base\\b");
-
-    private static final Pattern EXISTING_API_PATH =
-            Pattern.compile("(?i)<meta\\b[^>]*\\bname=[\"']bootui-api-path[\"']");
-
-    private static final Pattern EXISTING_APPLICATION_PATH =
-            Pattern.compile("(?i)<meta\\b[^>]*\\bname=[\"']bootui-application-path[\"']");
+    static final String INDEX_LOCATION = BootUiShell.INDEX_LOCATION;
 
     private final Config config;
 
@@ -88,41 +77,10 @@ public class QuarkusIndexResource {
      * {@code <base>} tag or has no {@code <head>}.
      */
     static String injectBaseHref(String html, String baseHref) {
-        if (EXISTING_BASE.matcher(html).find()) {
-            return html;
-        }
-        Matcher matcher = HEAD_OPEN.matcher(html);
-        if (!matcher.find()) {
-            return html;
-        }
-        int insertAt = matcher.end();
-        String baseTag = "\n    <base href=\"" + escapeAttribute(baseHref) + "\" />";
-        return html.substring(0, insertAt) + baseTag + html.substring(insertAt);
+        return BootUiShell.injectBaseHref(html, baseHref);
     }
 
     static String injectRuntimePaths(String html, String baseHref, String apiPath, String applicationPath) {
-        String rewritten = injectBaseHref(html, baseHref);
-        rewritten = injectRuntimePath(rewritten, EXISTING_API_PATH, "bootui-api-path", apiPath);
-        return injectRuntimePath(rewritten, EXISTING_APPLICATION_PATH, "bootui-application-path", applicationPath);
-    }
-
-    private static String injectRuntimePath(String html, Pattern existingPath, String name, String path) {
-        if (existingPath.matcher(html).find()) {
-            return html;
-        }
-        Matcher matcher = HEAD_OPEN.matcher(html);
-        if (!matcher.find()) {
-            return html;
-        }
-        int insertAt = matcher.end();
-        String meta = "\n    <meta content=\"" + escapeAttribute(path) + "\" name=\"" + name + "\" />";
-        return html.substring(0, insertAt) + meta + html.substring(insertAt);
-    }
-
-    private static String escapeAttribute(String value) {
-        return value.replace("&", "&amp;")
-                .replace("\"", "&quot;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;");
+        return BootUiShell.injectRuntimePaths(html, baseHref, apiPath, applicationPath);
     }
 }

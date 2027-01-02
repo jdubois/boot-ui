@@ -42,9 +42,7 @@ public final class ThreadAnalysisMcpTools {
 
     private static McpTool tool(String name, McpToolCatalog.Stack stack, Function<McpArguments, Object> handler) {
         McpToolCatalog.Entry entry = McpToolCatalog.require(name, stack);
-        String description = stack == McpToolCatalog.Stack.QUARKUS
-                ? McpToolDescriptions.quarkus(name)
-                : McpToolDescriptions.spring(name);
+        String description = McpToolDescriptions.forStack(name, stack);
         return new McpTool(name, description, entry.schema(), entry.panelId(), entry.action(), args -> {
             try {
                 return handler.apply(args);

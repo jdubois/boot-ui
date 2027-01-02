@@ -1,5 +1,5 @@
 ---
-applyTo: "bootui-engine/**,bootui-spring-boot-starter/**,bootui-spring-sample-app/**,bootui-spring-webflux-sample-app/**,bootui-quarkus/**,bootui-quarkus-deployment/**,bootui-quarkus-sample-app/**,bootui-quarkus-4*/**,bootui-conformance/**,bootui-ui/**,docs/**"
+applyTo: "bootui-engine/**,bootui-standalone/**,bootui-spring-boot-starter/**,bootui-spring-sample-app/**,bootui-spring-webflux-sample-app/**,bootui-quarkus/**,bootui-quarkus-deployment/**,bootui-quarkus-sample-app/**,bootui-quarkus-4*/**,bootui-conformance/**,bootui-ui/**,docs/**"
 ---
 
 # Panel, API, and safety contracts
@@ -22,7 +22,7 @@ applyTo: "bootui-engine/**,bootui-spring-boot-starter/**,bootui-spring-sample-ap
   metadata, configuration keys, MCP tool catalog, CLI command path and regenerated `bootui-tools.json`,
   `skills/bootui/SKILL.md`, setup/features/platform-support docs, screenshots, focused adapter tests, conformance,
   and affected browser specs. Mark unsupported stacks explicitly unavailable or not applicable.
-- `/bootui/api/panels` must carry the platform discriminator (`spring-boot`, `spring-boot-reactive`, or `quarkus`). The
+- `/bootui/api/panels` must carry the platform discriminator (`spring-boot`, `spring-boot-reactive`, `quarkus`, or `standalone`). The
   UI defaults only for backward compatibility.
 - Keep the shared `spring` panel id for the platform-aware Spring/Quarkus application advisor.
 - The conformance suite is availability-driven. A newly available data panel must answer its root GET with 200 JSON on that adapter.

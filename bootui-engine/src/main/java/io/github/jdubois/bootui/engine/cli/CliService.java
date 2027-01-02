@@ -111,7 +111,8 @@ public final class CliService {
         return InstanceLease.composeApiPath(apiPath, prefixes);
     }
 
-    public static Path writeInstanceLease(
+    // Adapters sharing an engine also share a lease filename. Serialize writes with ownership checks.
+    public static synchronized Path writeInstanceLease(
             RunIdentity run,
             String appName,
             String framework,
@@ -130,7 +131,7 @@ public final class CliService {
         }
     }
 
-    public static void deleteInstanceLease(Path leaseFile) {
+    public static synchronized void deleteInstanceLease(Path leaseFile) {
         InstanceLease.deleteQuietly(leaseFile);
     }
 
@@ -302,7 +303,6 @@ record InstanceLease(
 
     public static final Pattern SAFE_ID = Pattern.compile("^[0-9A-Za-z_-]{1,64}$");
 
-    private static final Logger log = Logger.getLogger(InstanceLease.class.getName());
     private static final Set<PosixFilePermission> DIR_PERMISSIONS = PosixFilePermissions.fromString("rwx------");
     private static final Set<PosixFilePermission> FILE_PERMISSIONS = PosixFilePermissions.fromString("rw-------");
 
@@ -415,7 +415,8 @@ record InstanceLease(
         try {
             return writeTo(instancesDir);
         } catch (IOException | RuntimeException ex) {
-            log.log(Level.WARNING, "Could not write BootUI instance lease file", ex);
+            Logger.getLogger(InstanceLease.class.getName())
+                    .log(Level.WARNING, "Could not write BootUI instance lease file", ex);
             return null;
         }
     }
@@ -425,7 +426,8 @@ record InstanceLease(
             try {
                 Files.deleteIfExists(leaseFile);
             } catch (IOException ex) {
-                log.log(Level.FINE, "Could not delete BootUI instance lease file on shutdown", ex);
+                Logger.getLogger(InstanceLease.class.getName())
+                        .log(Level.FINE, "Could not delete BootUI instance lease file on shutdown", ex);
             }
         }
     }

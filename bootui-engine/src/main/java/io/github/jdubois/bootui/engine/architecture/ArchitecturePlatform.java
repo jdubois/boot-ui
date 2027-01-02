@@ -1,7 +1,8 @@
 package io.github.jdubois.bootui.engine.architecture;
 
-/** Runtime platform whose proxy semantics framework-sensitive architecture rules must apply. */
+/** Host runtime that determines which architecture checks and container semantics apply. */
 public enum ArchitecturePlatform {
     SPRING,
-    QUARKUS
+    QUARKUS,
+    STANDALONE
 }

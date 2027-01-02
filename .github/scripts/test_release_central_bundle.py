@@ -1,4 +1,5 @@
 import importlib.util
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -111,14 +112,19 @@ class CentralBundleTests(unittest.TestCase):
         (artifact_dir / f"bootui-cli-{VERSION}-sources.jar.sha1").unlink()
         self.assert_error("missing bootui-cli-2.0.0-sources.jar.sha1")
 
-    def test_prepared_historical_version_still_requires_both_q4_coordinates(self):
-        for artifact in ("bootui-quarkus-4", "bootui-quarkus-4-deployment"):
+    def test_prepared_historical_version_still_requires_all_ten_coordinates(self):
+        self.assertEqual(len(bundle.PUBLISHED), 10)
+        for artifact in ("bootui-quarkus-4", "bootui-quarkus-4-deployment", "bootui-standalone"):
             path = self.root / GROUP_PATH / artifact / VERSION / f"{artifact}-{VERSION}.pom"
             original = path.read_bytes()
             path.unlink()
             self.assert_error(f"{artifact}: missing {artifact}-{VERSION}.pom")
             path.write_bytes(original)
         self.assertEqual(self.errors(), [])
+
+    def test_empty_standalone_directory_does_not_count_as_a_coordinate(self):
+        shutil.rmtree(self.root / GROUP_PATH / "bootui-standalone" / VERSION)
+        self.assert_error(f"bootui-standalone: missing version directory {VERSION}")
 
     def test_signatures_are_accepted_beside_their_files(self):
         artifact_dir = self.root / GROUP_PATH / "bootui-agent" / VERSION
@@ -153,6 +159,7 @@ class CentralBundleTests(unittest.TestCase):
 
     def test_unsigned_candidates_reserve_space_for_every_signature(self):
         unsigned = [path for path in self.files() if path.suffix in (".jar", ".pom")]
+        self.assertEqual(len(unsigned), 41)  # Four payloads per coordinate plus the CLI all jar.
         reserve = len(unsigned) * 4096
         self.resize_payload(20_000_000 - reserve - 1)
         self.assertEqual(self.errors(), [])

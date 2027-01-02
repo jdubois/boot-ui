@@ -111,14 +111,10 @@ class UserFacingPlanJargonTests {
         Map<String, String> texts = new LinkedHashMap<>();
         for (McpToolCatalog.Stack stack : McpToolCatalog.Stack.values()) {
             for (McpToolCatalog.Entry entry : McpToolCatalog.entriesFor(stack)) {
-                texts.put(
-                        stack + " " + entry.name(),
-                        stack == McpToolCatalog.Stack.QUARKUS
-                                ? McpToolDescriptions.quarkus(entry.name())
-                                : McpToolDescriptions.spring(entry.name()));
+                texts.put(stack + " " + entry.name(), McpToolDescriptions.forStack(entry.name(), stack));
             }
         }
-        for (String framework : new String[] {"Spring Boot", "Quarkus"}) {
+        for (String framework : new String[] {"Spring Boot", "Quarkus", "Plain Java"}) {
             texts.put(framework + " instructions", McpGuidance.instructions(framework));
             for (McpPrompt prompt : McpGuidance.prompts(framework)) {
                 texts.put(framework + " prompt " + prompt.name(), prompt.description() + " " + prompt.text());

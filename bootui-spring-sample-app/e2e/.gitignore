@@ -2,12 +2,14 @@ node_modules/
 playwright-report/
 playwright-report-webflux/
 playwright-report-custom-path/
+playwright-report-standalone/
 playwright-report-agent/
 playwright-report-agent-*/
 playwright-report-webflux-agent/
 test-results/
 test-results-webflux/
 test-results-custom-path/
+test-results-standalone/
 test-results-agent/
 test-results-agent-*/
 test-results-webflux-agent/

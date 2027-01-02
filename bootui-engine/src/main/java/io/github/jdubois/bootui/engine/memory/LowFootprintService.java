@@ -44,8 +44,6 @@ public final class LowFootprintService {
             + " application; low-footprint mode does not pause it. For better results, run these panels without the"
             + " agent.";
 
-    private static final Logger log = Logger.getLogger(LowFootprintService.class.getName());
-
     private final Supplier<? extends Collection<?>> candidates;
     private final MemoryOffloadService offload;
     private final BooleanSupplier agentAttached;
@@ -118,7 +116,8 @@ public final class LowFootprintService {
                 component.component().resumeFromLowFootprint();
             } catch (RuntimeException ex) {
                 String id = component.result().id();
-                log.log(Level.WARNING, "BootUI could not resume its " + id + " component", ex);
+                Logger.getLogger(LowFootprintService.class.getName())
+                        .log(Level.WARNING, "BootUI could not resume its " + id + " component", ex);
                 warnings.add("Could not resume " + component.result().label() + ": " + describe(ex));
             }
         }
@@ -200,7 +199,8 @@ public final class LowFootprintService {
             component.suspendForLowFootprint();
             return new Held(component, new SuspendedComponentDto(id, label, true, null));
         } catch (RuntimeException ex) {
-            log.log(Level.WARNING, "BootUI could not pause its " + id + " component", ex);
+            Logger.getLogger(LowFootprintService.class.getName())
+                    .log(Level.WARNING, "BootUI could not pause its " + id + " component", ex);
             return new Held(component, new SuspendedComponentDto(id, label, false, describe(ex)));
         }
     }

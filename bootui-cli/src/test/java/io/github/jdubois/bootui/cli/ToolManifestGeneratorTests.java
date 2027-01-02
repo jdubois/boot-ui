@@ -165,6 +165,9 @@ class ToolManifestGeneratorTests {
             assertThat(tool.stacks())
                     .containsExactlyInAnyOrderElementsOf(
                             entry.stacks().stream().map(Enum::name).toList());
+            assertThat(tool.onEveryStack())
+                    .as("%s is universal only if every stack advertises it", tool.name())
+                    .isEqualTo(entry.stacks().size() == McpToolCatalog.Stack.values().length);
         });
     }
 
@@ -176,5 +179,21 @@ class ToolManifestGeneratorTests {
                 .as("Spring WebFlux has no HTTP sessions to report")
                 .doesNotContain("SPRING_WEBFLUX");
         assertThat(manifest.byName("get_overview").onEveryStack()).isTrue();
+        assertThat(manifest.byName("get_overview").stacks()).contains("STANDALONE");
+        assertThat(manifest.byName("vulnerabilities_scan").stacks())
+                .containsExactly("QUARKUS", "SPRING_MVC", "SPRING_WEBFLUX");
+        assertThat(manifest.byName("vulnerabilities_scan").onEveryStack()).isFalse();
+    }
+
+    @Test
+    void generatedHelpSeparatesStandaloneInventoryFromFrameworkScanResults() {
+        ToolManifest manifest = ToolManifest.parse(ToolManifestGenerator.generate());
+        var report = manifest.byName("get_vulnerabilities_report");
+        assertThat(report.summary()).contains("local dependency inventory").doesNotContain("cached vulnerability");
+        assertThat(report.description())
+                .contains(
+                        "Standalone:", "without contacting", "Spring Boot and Quarkus:", "cached vulnerability report");
+        assertThat(manifest.byName("get_agent_status").summary()).doesNotContain("setup snippets");
+        assertThat(manifest.byName("memory_scan").description()).containsOnlyOnce("full GC");
     }
 }

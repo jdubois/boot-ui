@@ -26,6 +26,9 @@ public final class AgentSetupSnippets {
     /** The stack whose snippets are wanted: Quarkus. */
     public static final String QUARKUS = "quarkus";
 
+    /** The standalone preview reports status only; it does not claim or configure the agent. */
+    public static final String STANDALONE = "standalone";
+
     static final String GROUP_PATH = "com/julien-dubois/bootui";
     static final String ARTIFACT_ID = "bootui-agent";
     static final String CENTRAL = "https://repo1.maven.org/maven2";
@@ -68,6 +71,7 @@ public final class AgentSetupSnippets {
 
     private static List<JavaAgentSnippetDto> snippets(
             String version, String jarPath, boolean jarFound, String stack, String buildTool, Path repository) {
+        if (STANDALONE.equals(stack)) return List.of();
         String option = jarPath.contains(" ") ? "\"-javaagent:" + jarPath + "\"" : "-javaagent:" + jarPath;
         String bare = "-javaagent:" + jarPath;
         String portable = "-javaagent:" + jarPath.replace('\\', '/');

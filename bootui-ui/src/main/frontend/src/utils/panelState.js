@@ -1,5 +1,10 @@
-import {computed, toValue} from 'vue'
+import {computed, inject, toValue} from 'vue'
 import {panelDisabledReason} from './panelNavigation.js'
+
+export function useStandalone() {
+  const panels = inject('panels', null)
+  return computed(() => panels?.value?.platform === 'standalone')
+}
 
 export function panelActionReason(panel) {
   if (!panel) return 'Action permissions are unavailable. Wait for panel availability or retry loading it.'

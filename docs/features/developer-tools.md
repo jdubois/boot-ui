@@ -13,7 +13,8 @@ BootUI's [Model Context Protocol](https://modelcontextprotocol.io) server lets c
 run permitted actions. Check the server status and available tools here before connecting a client.
 
 **Unreleased change:** Unlike the latest release, ordinary [local development launches](../PROPERTIES.md#mcp-server)
-start MCP by default. The toggle changes the state until restart. Set `bootui.mcp.enabled=OFF` to start disabled
+of Spring Boot and Quarkus start MCP by default. Plain Java requires opt-in.
+The toggle changes the state until restart. Set `bootui.mcp.enabled=OFF` to start disabled
 or use [`bootui run --no-mcp`](../CLI.md#run-from-source) to keep it off for a whole launch.
 
 ### Connecting a client
@@ -48,6 +49,9 @@ host or container** to add that header to every snippet. The panel never prints 
 Tools reuse the existing services and captured evidence, with the same masking and panel policy as the REST API. Many
 reads are intentionally compact; see [compact answers](../AI-AGENTS.md#compact-answers-from-scans-and-capture-controls).
 Tools whose backing panel is absent are not advertised, so the live panel is the authoritative catalog for your stack.
+
+**Unreleased:** the latest release has no [plain Java preview](../FRAMEWORK-SUPPORT.md#plain-java-preview).
+For the standalone MCP and CLI subset, see [Every command](../CLI.md#every-command).
 
 The panel also filters the list by the
 [MCP tool allowlist](../AI-AGENTS.md#limit-mcp-tools). Turning the server off and on keeps that restriction.

@@ -53,6 +53,12 @@ class NoSharedStatefulJdkFormattersAndParsersRuleTests {
 
             assertThat(result.id()).isEqualTo("ARCH-CODE-019");
             assertThat(result.severity()).isEqualTo("MEDIUM");
+            if (sharedBean && platform == ArchitecturePlatform.STANDALONE) {
+                assertThat(result.status()).isEqualTo("PASS");
+                assertThat(context.evidence().usable()).isFalse();
+                assertThat(context.evidence().requiredUnknown()).isFalse();
+                continue;
+            }
             assertThat(result.status()).isEqualTo("VIOLATION");
             assertThat(result.violationCount()).isEqualTo(6);
             for (String field : List.of("digest", "cipher", "mac", "signature", "matcher", "choices")) {
@@ -164,7 +170,8 @@ class NoSharedStatefulJdkFormattersAndParsersRuleTests {
 
     @ParameterizedTest
     @EnumSource(ArchitecturePlatform.class)
-    void inheritedNewFamilyFieldsRemainSharedBeanFindings(ArchitecturePlatform platform) throws IOException {
+    void inheritedFieldsAreSharedBeanFindingsOnlyOnContainerPlatforms(ArchitecturePlatform platform)
+            throws IOException {
         JavaClasses classes = compile(root, "target/classes", Map.of("src/main/java/isolated/SharedChild.java", """
                         package isolated;
                         class Base {
@@ -177,6 +184,12 @@ class NoSharedStatefulJdkFormattersAndParsersRuleTests {
         ArchitectureContext context = context(classes, platform);
         var result = new NoSharedStatefulJdkFormattersAndParsersRule().evaluate(context);
 
+        if (platform == ArchitecturePlatform.STANDALONE) {
+            assertThat(result.status()).isEqualTo("PASS");
+            assertThat(context.evidence().usable()).isFalse();
+            assertThat(context.evidence().requiredUnknown()).isFalse();
+            return;
+        }
         assertThat(result.status()).isEqualTo("VIOLATION");
         assertThat(result.violationCount()).isEqualTo(2);
         assertThat(result.sampleViolations())

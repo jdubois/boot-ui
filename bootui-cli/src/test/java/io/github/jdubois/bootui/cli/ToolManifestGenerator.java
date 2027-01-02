@@ -43,8 +43,16 @@ final class ToolManifestGenerator {
                             .sorted()
                             .map(JsonValue::of)
                             .toList()));
-            tool.put("summary", JsonValue.of(summary(entry.name())));
-            tool.put("description", JsonValue.of(McpToolDescriptions.spring(entry.name())));
+            // Offline help has no target application. Keep the listing neutral and label differences in full help.
+            String framework = McpToolDescriptions.spring(entry.name());
+            String neutral = entry.advertisedBy(McpToolCatalog.Stack.STANDALONE)
+                    ? McpToolDescriptions.standalone(entry.name())
+                    : framework;
+            String description = neutral.equals(framework)
+                    ? framework
+                    : "Standalone: " + neutral + " Spring Boot and Quarkus: " + framework;
+            tool.put("summary", JsonValue.of(summary(neutral)));
+            tool.put("description", JsonValue.of(description));
             tool.put(
                     "example", JsonValue.of(CliCommandPaths.command(entry.name(), McpToolGuide.example(entry.name()))));
             McpToolGuide.IdSource source = McpToolGuide.idSource(entry.name());
@@ -83,8 +91,7 @@ final class ToolManifestGenerator {
      * prints the whole description instead, because the rest carries what a caller must not miss: that an action
      * needs the user's approval, that a scan can trigger a full GC, that a probe records metadata only.
      */
-    private static String summary(String toolName) {
-        String description = McpToolDescriptions.spring(toolName);
+    private static String summary(String description) {
         int end = description.indexOf(". ");
         String sentence = end < 0 ? description : description.substring(0, end + 1);
         return sentence.trim();

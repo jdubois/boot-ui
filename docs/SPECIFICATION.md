@@ -33,6 +33,35 @@ UI/DTO/REST/MCP/CLI contracts. Publication status and the JVM/native verificatio
 [Quarkus setup](setup/quarkus.md) and [Quarkus support](QUARKUS-SUPPORT.md#quarkus-4); source implementation is not a
 claim that any selected release contains this adapter. Verify that release's artifact set.
 
+**Unreleased:** the latest release does not include the [plain Java preview](FRAMEWORK-SUPPORT.md#plain-java-preview).
+The `bootui-standalone` library requires an explicit [development entry point](setup/standalone.md) on JDK 17+
+and `bootui.enabled=true` or `ON`. The [source launcher](CLI.md#run-from-source) supplies opt-in for one
+verified child JVM unless the application explicitly opts out. Without opt-in, BootUI starts no listener and writes no lease. An active console
+binds only to `127.0.0.1`, on an assigned port by default. It rejects remote access and proxy trust settings.
+The [agent alternative](setup/standalone.md#start-without-changing-the-application) accepts only explicit
+premain opt-in with version-matched companions, never `agentmain`. It makes no instrumentation claim.
+The standalone listener serves the shared shell and reports `platform: "standalone"` in `/panels`.
+The ordered catalog includes Scorecard, `memory`, `live-memory`, `jvm-tuning`, `heap-dump`, `threads`, `config`,
+`architecture`, `vulnerabilities`, `java-agent`, `mcp-server` and `cli` when supported. Missing capabilities have an explicit reason.
+Configuration, local dependency inventory and agent status are always read-only. The inventory's `source`
+retains the metadata type and labels BootUI modules by Maven group. For non-isolated launches it also marks
+matches to standalone runtime libraries by exact `groupId:artifactId`, not exclusive ownership or usage.
+These labels do not change package counts or JAR coverage. Coverage describes only the JVM launch classpath;
+a fully read classpath with no JARs or coordinates reports `COMPLETE` with zero archives. Memory and Architecture return
+cached reports on GET, scan only on POST, and support retained rule details and rule-level dismissals.
+Thread captures and finite observations belong to the current run and are released on close.
+The optional [Servlet filter](setup/standalone.md#capture-jakarta-servlet-requests) adds `http-exchanges`,
+its `/routes` summary and both read tools. Only mapping patterns, methods, timestamps, generated IDs, status
+and elapsed time are retained. No request path values, headers, query, session, user or body are captured.
+The filter never serves the console API on the host port.
+`/overview` reports `frameworkName: "Plain Java"`, no host web server or profiles, and a stable identity for the
+run. It remains readable when Scorecard is disabled. The application homepage link returns to the console root.
+The [MCP](#_6-7-mcp-server-for-ai-agents) and [CLI](#_6-8-command-line-endpoint) endpoints share the
+[standalone subset](CLI.md#every-command) and omit tools for unavailable capabilities. MCP starts off by default.
+With CLI discovery enabled, the lease records the bound loopback URL, API mount, `Plain Java` and the same
+`run.instanceId` as Overview. Closing the handle releases the listener and its lease. A second active start in
+the same class loader is rejected.
+
 Maturity is stated honestly: the **Spring Boot servlet adapter is complete** (all panels). The **Spring Boot WebFlux
 adapter** reuses the same engine and serves the large majority of panels unmodified or over a rebuilt reactive capture
 layer, including **Live Activity** (all ten panel-buffer signal types merge identically to the servlet adapter — see
@@ -3389,6 +3418,7 @@ BootUI/
 ├── bootui-conformance/
 ├── bootui-ui/
 ├── bootui-cli/
+├── bootui-standalone/
 ├── bootui-agent-bridge/
 ├── bootui-agent/
 ├── bootui-coverage/
@@ -3435,6 +3465,10 @@ Spring Boot modules:
 - `bootui-spring-sample-app`: Spring MVC reference app and Playwright end-to-end suite.
 - `bootui-spring-webflux-sample-app`: Spring WebFlux reference app and conformance target.
 
+Plain Java module:
+
+- `bootui-standalone`: **Unreleased** [loopback adapter](setup/standalone.md), not in the latest release.
+
 Quarkus modules:
 
 - `bootui-quarkus-parent`: shared Quarkus LTS BOM and plugin management.
@@ -3447,8 +3481,8 @@ Dependency direction is one-way, by package inside `bootui-engine` and by module
 `io.github.jdubois.bootui.core` depends only on the JDK, the engine and SPI packages depend on it, and each framework
 adapter depends on `bootui-engine`. `CoreBoundaryArchitectureTests` keeps the core package off the engine, the SPI, the
 adapters, and every external library. `bootui-cli` sits outside that chain entirely: both its client package and its command line depend only on the JDK, and
-it uses `bootui-engine` only in test scope, to generate its command manifest. Maven Central receives seven coordinates, each with a flattened, parentless POM: `bootui-engine`, `bootui-ui`,
-`bootui-spring-boot-starter`, `bootui-quarkus`, `bootui-quarkus-deployment`, `bootui-cli`, and `bootui-agent`. The
+it uses `bootui-engine` only in test scope, to generate its command manifest. Each
+[published artifact](REPOSITORY.md#published-artifacts) has a flattened, parentless POM. The
 shared `engine` (with its `core` package), `conformance`, and UI modules never depend on Spring or Quarkus. JSON parsing
 and serialization stay in the adapters because Spring Boot and Quarkus use incompatible Jackson major versions.
 
@@ -3993,7 +4027,8 @@ Tools group) that documents what the server exposes and provides a runtime on/of
 Design rules:
 
 - **Unreleased change:** Unlike the latest release, an absent `bootui.mcp.enabled` enables MCP on ordinary
-  [local development launches](PROPERTIES.md#mcp-server). Explicit `OFF` and `AUTO` start disabled; `ON` starts
+  [local development launches](PROPERTIES.md#mcp-server) of Spring Boot and Quarkus. Plain Java has no development
+  profile and defaults to off. Explicit `OFF` and `AUTO` start disabled; `ON` starts
   enabled. MCP never activates BootUI. `configuredMode` reports the explicit mode or the resolved `ON`/`OFF`
   default; automatic startup is not a runtime override.
 - **Runtime toggle that overrides configuration.** The MCP server beans are always registered while BootUI is active,
@@ -4001,7 +4036,7 @@ Design rules:
   `bootui.mcp.enabled` and can be flipped at runtime from the MCP Server panel (`POST /bootui/api/mcp-server/toggle`),
   overriding the configured property for the lifetime of the running application. While disabled, JSON-RPC requests are
   refused in-band with a `server disabled` error.
-- For an eligible `bootui run`, an absent MCP mode starts local MCP; explicit `OFF` or `AUTO`
+- For an eligible Spring Boot or Quarkus `bootui run`, an absent MCP mode starts local MCP; explicit `OFF` or `AUTO`
   still starts it disabled. `--no-mcp` vetoes both startup and live enablement, even with explicit `ON`.
 - **In-process and dependency-light.** Implemented as a hand-rolled JSON-RPC 2.0 server (`initialize`, `ping`,
   `server/discover`, `tools/list`, `tools/call`, `prompts/list`, `prompts/get`) served over the existing HTTP stack at
@@ -4319,6 +4354,11 @@ Design rules:
   application settings or fail the launch. Verify the launched process and instance identity before reporting
   loopback URLs, using separate UI and API mounts. Distinguish inactive and unverified from failure. Stream logs,
   relay the launched build’s exit status, return `1` on usage or launcher errors and stop only this launch on Ctrl+C.
+- **Unreleased:** unlike the latest release, `bootui run` also accepts a plain Java classpath application with a
+  Maven `exec:java` main class or the Gradle `application` plugin. Run Maven's entry point outside Maven, or
+  use Gradle's `run` task. Only the temporary JDK entry point joins the application classpath. The CLI verifies
+  the child PID, launch marker and loopback instance. The isolated console leaves sensors dormant and MCP off
+  by default. `--no-agent` prevents attachment and `--no-mcp` also vetoes live enablement. No `bootui ci` support.
 - **Local documentation and updates are client-side exceptions.** `docs` lists, reads, and searches release-bundled
   user documentation without an application, filesystem writes, or network access. Pages are raw Markdown unless
   `--json` is explicit, including when piped. `update --check` performs a fresh bounded Maven lookup without local

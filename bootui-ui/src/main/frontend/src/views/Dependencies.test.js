@@ -1,5 +1,6 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {afterEach, describe, expect, it, vi} from 'vitest'
+import {ref} from 'vue'
 
 import Dependencies from './Dependencies.vue'
 
@@ -92,7 +93,7 @@ function report(
  * triage mutations are acknowledged without changing
  * the fixture. Each test supplies the next report to represent the server-side result.
  */
-async function mountWithReports(reports, props = {}) {
+async function mountWithReports(reports, props = {}, provide = {}) {
   let callIndex = 0
   const fetchMock = vi.fn((input, init) => {
     const url = typeof input === 'string' ? input : input.toString()
@@ -109,7 +110,7 @@ async function mountWithReports(reports, props = {}) {
   })
   vi.stubGlobal('fetch', fetchMock)
 
-  const wrapper = mount(Dependencies, {props})
+  const wrapper = mount(Dependencies, {props, global: {provide}})
   await flushPromises()
   return {wrapper, fetchMock}
 }
@@ -131,6 +132,59 @@ async function saveDecision(wrapper, state) {
 }
 
 describe('Dependencies', () => {
+  it('shows a standalone inventory without offering a remote scan or provider setup', async () => {
+    const snapshot = report([], 0, 'DISABLED', {scanningEnabled: false, scan: {message: 'Local inventory only.'}})
+    const {wrapper, fetchMock} = await mountWithReports(
+      [snapshot],
+      {panel: {readOnly: true}},
+      {
+        panels: ref({platform: 'standalone'})
+      }
+    )
+    expect(wrapper.text()).toContain('Local inventory only.')
+    expect(wrapper.text()).toContain('No Maven coordinates found on the classpath.')
+    expect(wrapper.text()).not.toMatch(/Scan dependencies with|Configure scanning provider|Severity breakdown/)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('keeps shared and application packages searchable without presenting an unscanned inventory as safe', async () => {
+    const snapshot = report(
+      [
+        {...dependency('org.slf4j:slf4j-api', '2', [], 'NONE'), source: 'BootUI runtime library (Maven metadata)'},
+        {...dependency('org.example:widget', '1', [], 'NONE'), source: 'CycloneDX SBOM'}
+      ],
+      0,
+      'DISABLED',
+      {
+        scanningEnabled: false,
+        scan: {message: 'Vulnerability scanning is unavailable.'},
+        coverage: coverage({
+          status: 'INCOMPLETE',
+          archivesFound: 2,
+          archivesIdentified: 1,
+          archivesUnidentified: 1,
+          unidentifiedArchives: ['unknown.jar']
+        })
+      }
+    )
+    const {wrapper} = await mountWithReports([snapshot], {}, {panels: ref({platform: 'standalone'})})
+    expect(wrapper.findAll('th').map((th) => th.text())).toEqual(['Package', 'Version', 'Source'])
+    expect(wrapper.text()).toContain('BootUI runtime library (Maven metadata)')
+    expect(wrapper.text()).toContain('1 of 2 JARs could not be identified')
+    expect(wrapper.text()).not.toMatch(/Vulnerable|were not scanned|Findings or unassessed|Licence evidence/)
+    await wrapper.get('.alert-warning button').trigger('click')
+    expect(wrapper.text()).toContain('unknown.jar')
+    const search = wrapper.get('[aria-label="Filter runtime dependencies"]')
+    await search.setValue('widget')
+    expect(wrapper.get('tbody').text()).toContain('CycloneDX SBOM')
+    expect(wrapper.get('tbody').text()).not.toContain('slf4j')
+    await search.setValue('no-match')
+    expect(wrapper.get('tbody td').attributes('colspan')).toBe('3')
+    expect(wrapper.text()).toContain('No packages match your search.')
+    wrapper.unmount()
+  })
+
   afterEach(() => {
     document.cookie = 'XSRF-TOKEN=; Max-Age=0; path=/'
     vi.unstubAllGlobals()
