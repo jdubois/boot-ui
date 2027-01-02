@@ -100,7 +100,7 @@
         <archunit.version>1.5.1</archunit.version>
         <!-- Test-scope only: compiles the engine's Kotlin advisor fixtures. No BootUI module ships Kotlin.
              Keep within the Kotlin version currently supported by CodeQL. -->
-        <kotlin.version>2.4.20</kotlin.version>
+        <kotlin.version>2.5.0</kotlin.version>
         <!-- Run kotlinc in a short-lived, bounded daemon (1 s idle shutdown delay after Maven disconnects, matching
              kotlinc's mvnd default) rather than in-process, where its shaded IntelliJ Unsafe and FastJarFileSystem call
              sun.misc.Unsafe inside Maven's JVM (warning on JDK 24+), or with the default 30-minute daemon timeout that
